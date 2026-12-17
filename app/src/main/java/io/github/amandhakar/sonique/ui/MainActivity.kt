@@ -58,6 +58,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -77,6 +78,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
+import io.github.amandhakar.sonique.source.CollectionPage
+import io.github.amandhakar.sonique.source.LOCAL_PLAYLISTS
 import io.github.amandhakar.sonique.playback.PlayerConnection
 import io.github.amandhakar.sonique.playback.PlayerUiState
 import io.github.amandhakar.sonique.source.Artwork
@@ -95,7 +98,7 @@ class MainActivity : ComponentActivity() {
 private enum class Tab(val label: String, val icon: ImageVector) {
     Home("Home", Icons.Default.Home),
     Search("Search", Icons.Default.Search),
-    Liked("Liked", Icons.Default.Favorite),
+    Library("Library", Icons.Default.Favorite),
 }
 
 @Composable
@@ -103,6 +106,15 @@ private fun SoniqueApp(vm: MainViewModel = viewModel()) {
     val playerState by vm.player.state.collectAsState()
     val liked by vm.liked.collectAsState()
     val likedIds = remember(liked) { liked.mapTo(HashSet()) { it.id } }
+    val playlists by vm.playlists.collectAsState()
+    val playlistActions =
+        remember(playlists) {
+            PlaylistActions(
+                playlists = playlists,
+                add = { id, track -> vm.addToPlaylist(id, track) },
+                create = { name, track -> vm.createPlaylist(name, listOf(track)) },
+            )
+        }
     var tab by rememberSaveable { mutableStateOf(Tab.Home) }
     var playerOpen by rememberSaveable { mutableStateOf(false) }
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
@@ -116,6 +128,7 @@ private fun SoniqueApp(vm: MainViewModel = viewModel()) {
         vm.player.dismissError()
     }
 
+    CompositionLocalProvider(LocalPlaylistActions provides playlistActions) {
     Box(Modifier.fillMaxSize()) {
         Scaffold(
             snackbarHost = { SnackbarHost(snackbar) },
@@ -146,6 +159,24 @@ private fun SoniqueApp(vm: MainViewModel = viewModel()) {
                 if (settingsOpen) {
                     if (!playerOpen) BackHandler { settingsOpen = false }
                     SettingsScreen(onBack = { settingsOpen = false })
+                } else if (openCollection != null && openCollection.ref.sourceId == LOCAL_PLAYLISTS) {
+                    if (!playerOpen) BackHandler { vm.closeCollection() }
+                    val playlist = playlists.firstOrNull { it.id == openCollection.ref.id }
+                    val ref = openCollection.ref.copy(title = playlist?.name ?: openCollection.ref.title, artworkUrl = playlist?.tracks?.firstOrNull()?.artworkUrl)
+                    CollectionScreen(
+                        state =
+                            CollectionUiState(
+                                ref = ref,
+                                loading = false,
+                                page = playlist?.let { CollectionPage(ref, "${it.tracks.size} songs, on this phone", it.tracks, emptyList()) },
+                                error = if (playlist == null) "This playlist was deleted." else null,
+                            ),
+                        vm = vm,
+                        likedIds = likedIds,
+                        currentId = playerState.current?.id,
+                        onDelete = playlist?.let { p -> { vm.deletePlaylist(p.id) } },
+                        onRemove = playlist?.let { p -> { track: Track -> vm.removeFromPlaylist(p.id, track) } },
+                    )
                 } else if (openCollection != null) {
                     if (!playerOpen) BackHandler { vm.closeCollection() }
                     CollectionScreen(
@@ -162,11 +193,14 @@ private fun SoniqueApp(vm: MainViewModel = viewModel()) {
                             likedIds = likedIds,
                             currentId = playerState.current?.id,
                         )
-                    Tab.Liked ->
-                        LikedScreen(
+                    Tab.Library ->
+                        LibraryScreen(
+                            playlists = playlists,
                             liked = liked,
                             currentId = playerState.current?.id,
-                            onPlay = vm::playLiked,
+                            onOpenPlaylist = vm::openPlaylist,
+                            onCreatePlaylist = { vm.createPlaylist(it) },
+                            onPlayLiked = vm::playLiked,
                             onToggleLike = vm::toggleLike,
                             player = vm.player,
                         )
@@ -186,6 +220,7 @@ private fun SoniqueApp(vm: MainViewModel = viewModel()) {
                 onClose = { playerOpen = false },
             )
         }
+    }
     }
 }
 
@@ -239,44 +274,6 @@ private fun SearchScreen(vm: MainViewModel, likedIds: Set<String>, currentId: St
 }
 
 @Composable
-private fun LikedScreen(
-    liked: List<Track>,
-    currentId: String?,
-    onPlay: (Int) -> Unit,
-    onToggleLike: (Track) -> Unit,
-    player: PlayerConnection,
-) {
-    if (liked.isEmpty()) {
-        Message("Songs you like show up here. Tap the heart on any song.")
-        return
-    }
-    LazyColumn(Modifier.fillMaxSize()) {
-        item {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text("Liked songs", style = MaterialTheme.typography.headlineSmall)
-                    Text("${liked.size} songs", style = MaterialTheme.typography.bodyMedium)
-                }
-                FilledIconButton(onClick = { onPlay(0) }) { Icon(Icons.Default.PlayArrow, contentDescription = "Play all") }
-            }
-        }
-        itemsIndexed(liked, key = { i, t -> "$i/${t.id}" }) { index, track ->
-            TrackRow(
-                track = track,
-                playing = track.id == currentId,
-                liked = true,
-                onClick = { onPlay(index) },
-                onToggleLike = { onToggleLike(track) },
-                player = player,
-            )
-        }
-    }
-}
-
-@Composable
 internal fun Message(text: String) {
     Box(Modifier.fillMaxWidth().padding(32.dp), Alignment.Center) {
         Text(text, style = MaterialTheme.typography.bodyLarge)
@@ -305,8 +302,14 @@ internal fun TrackRow(
     onClick: () -> Unit,
     onToggleLike: () -> Unit,
     player: PlayerConnection,
+    onRemove: (() -> Unit)? = null,
 ) {
     var menu by remember { mutableStateOf(false) }
+    var addingToPlaylist by remember { mutableStateOf(false) }
+    val playlistActions = LocalPlaylistActions.current
+    if (addingToPlaylist && playlistActions != null) {
+        AddToPlaylistDialog(track, playlistActions, onDismiss = { addingToPlaylist = false })
+    }
     Row(
         Modifier.fillMaxWidth().clickable(onClick = onClick).padding(start = 16.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -345,6 +348,18 @@ internal fun TrackRow(
                     player.addToQueue(track)
                     menu = false
                 })
+                if (playlistActions != null) {
+                    DropdownMenuItem(text = { Text("Add to playlist") }, onClick = {
+                        addingToPlaylist = true
+                        menu = false
+                    })
+                }
+                if (onRemove != null) {
+                    DropdownMenuItem(text = { Text("Remove from playlist") }, onClick = {
+                        onRemove()
+                        menu = false
+                    })
+                }
             }
         }
     }

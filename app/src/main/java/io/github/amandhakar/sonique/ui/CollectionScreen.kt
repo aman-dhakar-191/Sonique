@@ -28,6 +28,10 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -38,6 +42,8 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import io.github.amandhakar.sonique.source.Artwork
 import io.github.amandhakar.sonique.source.CollectionRef
+import io.github.amandhakar.sonique.source.LOCAL_PLAYLISTS
+import io.github.amandhakar.sonique.source.Track
 
 @Composable
 internal fun CollectionScreen(
@@ -45,7 +51,13 @@ internal fun CollectionScreen(
     vm: MainViewModel,
     likedIds: Set<String>,
     currentId: String?,
+    onDelete: (() -> Unit)? = null,
+    onRemove: ((Track) -> Unit)? = null,
 ) {
+    var confirmDelete by remember { mutableStateOf(false) }
+    if (confirmDelete && onDelete != null) {
+        DeletePlaylistDialog(state.ref.title, onDelete = { confirmDelete = false; onDelete() }, onDismiss = { confirmDelete = false })
+    }
     val ref = state.ref
     val tracks = state.page?.tracks.orEmpty()
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
@@ -96,6 +108,9 @@ internal fun CollectionScreen(
                         OutlinedButton(onClick = { vm.playTracks(tracks, shuffle = true) }) { Text("Shuffle") }
                     }
                 }
+                if (onDelete != null) {
+                    TextButton(onClick = { confirmDelete = true }) { Text("Delete playlist") }
+                }
             }
         }
         when {
@@ -105,7 +120,7 @@ internal fun CollectionScreen(
                 item {
                     Column(Modifier.fillMaxWidth().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(state.error, style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
-                        TextButton(onClick = {
+                        if (ref.sourceId != LOCAL_PLAYLISTS) TextButton(onClick = {
                             vm.closeCollection()
                             vm.openCollection(ref)
                         }) { Text("Try again") }
@@ -121,6 +136,7 @@ internal fun CollectionScreen(
                         onClick = { vm.playTracks(tracks, index) },
                         onToggleLike = { vm.toggleLike(track) },
                         player = vm.player,
+                        onRemove = onRemove?.let { remove -> { remove(track) } },
                     )
                 }
                 itemsIndexed(state.page?.shelves.orEmpty()) { _, shelf ->

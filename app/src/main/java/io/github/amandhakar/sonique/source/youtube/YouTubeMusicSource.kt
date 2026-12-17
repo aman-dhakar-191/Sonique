@@ -76,6 +76,14 @@ class YouTubeMusicSource(httpClient: HttpClient) : StreamingSource, BrowsableSou
             .filterIsInstance<SongItem>()
             .map { it.toTrack() }
 
+    /** Albums matching [query], best match first. */
+    suspend fun searchAlbums(query: String): List<CollectionRef> =
+        innerTube
+            .searchPage(query, SearchFilter.ALBUMS)
+            .items
+            .filterIsInstance<AlbumItem>()
+            .map { CollectionRef(ID, CollectionRef.Kind.ALBUM, it.id, it.title, it.subtitleText(), it.thumbnail) }
+
     override suspend fun radio(track: Track): List<Track> {
         // A song alone gives a queue of just that song. YouTube Music's "Start radio" asks for the song's mix
         // playlist (RDAMVM + video id), which holds similar songs; one more page brings it to about 50.
@@ -155,7 +163,7 @@ class YouTubeMusicSource(httpClient: HttpClient) : StreamingSource, BrowsableSou
                     .copy(album = album.title)
             }
         return CollectionPage(
-            ref = ref.copy(artworkUrl = album.thumbnail ?: ref.artworkUrl, subtitle = ref.subtitle ?: album.subtitleText()),
+            ref = ref.copy(title = ref.title.ifBlank { album.title }, artworkUrl = album.thumbnail ?: ref.artworkUrl, subtitle = ref.subtitle ?: album.subtitleText()),
             description = page.description,
             tracks = tracks,
             shelves = page.sections.toShelves(),

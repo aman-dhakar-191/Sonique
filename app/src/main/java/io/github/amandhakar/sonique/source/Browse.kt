@@ -1,6 +1,9 @@
 package io.github.amandhakar.sonique.source
 
 /** Something that opens to a list of songs: a playlist, an album or an artist. */
+/** [sourceId] for playlists kept on the phone ([io.github.amandhakar.sonique.library.PlaylistStore]). */
+const val LOCAL_PLAYLISTS = "local"
+
 data class CollectionRef(
     val sourceId: String,
     val kind: Kind,

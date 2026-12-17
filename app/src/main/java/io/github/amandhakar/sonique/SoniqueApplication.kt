@@ -3,6 +3,7 @@ package io.github.amandhakar.sonique
 import android.app.Application
 import android.content.Context
 import io.github.amandhakar.sonique.library.LibraryStore
+import io.github.amandhakar.sonique.library.PlaylistStore
 import io.github.amandhakar.sonique.playback.SoniqueDataSource
 import io.github.amandhakar.sonique.source.SourceRegistry
 import io.github.amandhakar.sonique.source.youtube.YouTubeMusicSource
@@ -34,5 +35,6 @@ class AppGraph(context: Context) {
     val youtube = YouTubeMusicSource(httpClient)
     val sources = SourceRegistry(listOf(youtube))
     val library = LibraryStore(context)
+    val playlists = PlaylistStore(context)
     val dataSourceFactory = SoniqueDataSource.Factory(context, sources, okHttp)
 }

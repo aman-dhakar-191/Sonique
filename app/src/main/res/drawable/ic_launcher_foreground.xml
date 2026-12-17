@@ -1,16 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Sonique "Orbit" mark: a spinning disc with a moon on its orbit. Drawn on the 108dp adaptive grid, inside the 66dp safe zone. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <group
-        android:scaleX="2.5"
-        android:scaleY="2.5"
-        android:translateX="24"
-        android:translateY="24">
-        <path
-            android:fillColor="#FFE0457B"
-            android:pathData="M12,3v10.55c-0.59,-0.34 -1.27,-0.55 -2,-0.55 -2.21,0 -4,1.79 -4,4s1.79,4 4,4 4,-1.79 4,-4V7h4V3h-6z" />
-    </group>
+    <path
+        android:pathData="M28.63,44.77 A27,27 0 0,1 78.47,42.59"
+        android:strokeColor="#FF5B3FD9"
+        android:strokeAlpha="0.55"
+        android:strokeWidth="4"
+        android:strokeLineCap="round" />
+    <path
+        android:fillType="evenOdd"
+        android:fillColor="#FF5B3FD9"
+        android:pathData="M36,54 A18,18 0 1,0 72,54 A18,18 0 1,0 36,54 Z M49,54 A5,5 0 1,0 59,54 A5,5 0 1,0 49,54 Z" />
+    <path
+        android:fillColor="#FFF2B533"
+        android:pathData="M72.97,42.59 A5.5,5.5 0 1,0 83.97,42.59 A5.5,5.5 0 1,0 72.97,42.59 Z" />
 </vector>

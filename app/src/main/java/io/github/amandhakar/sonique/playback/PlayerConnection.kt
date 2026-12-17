@@ -10,6 +10,7 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import io.github.amandhakar.sonique.source.Track
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -19,6 +20,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 data class PlayerUiState(
@@ -59,11 +61,13 @@ class PlayerConnection(private val context: Context) {
             {
                 val built = runCatching { future.get() }.getOrNull() ?: return@addListener
                 controller = built
-                connected.value = true
                 built.addListener(listener)
+                // Read the player's state before saying we're connected, so a caller that was waiting for the
+                // connection never sees the empty starting state while music is already playing.
+                refresh()
+                connected.value = true
                 pending?.invoke(built)
                 pending = null
-                refresh()
             },
             ContextCompat.getMainExecutor(context),
         )
@@ -162,6 +166,13 @@ class PlayerConnection(private val context: Context) {
         withController {
             it.seekTo(index, 0L)
             it.play()
+        }
+
+    /** The player's state read fresh from the service now, not the last copy kept in [state]. */
+    suspend fun snapshot(): PlayerUiState =
+        withContext(Dispatchers.Main.immediate) {
+            refresh()
+            _state.value
         }
 
     fun dismissError() = _state.update { it.copy(error = null) }

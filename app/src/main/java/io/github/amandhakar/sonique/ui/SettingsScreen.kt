@@ -1,6 +1,10 @@
 package io.github.amandhakar.sonique.ui
 
 import android.Manifest
+import android.content.Intent
+import android.net.Uri
+import android.os.PowerManager
+import android.provider.Settings
 import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -32,6 +36,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import io.github.amandhakar.agenttools.AgentTools
 import io.github.amandhakar.sonique.agent.AgentPrefs
 
@@ -84,6 +89,33 @@ internal fun SettingsScreen(onBack: () -> Unit) {
             }
         }
         if (agents) {
+            var batteryLimited by remember { mutableStateOf(false) }
+            LifecycleResumeEffect(Unit) {
+                val power = context.getSystemService(PowerManager::class.java)
+                batteryLimited = power?.isIgnoringBatteryOptimizations(context.packageName) == false
+                onPauseOrDispose { }
+            }
+            if (batteryLimited) {
+                SettingsCard(onClick = null) {
+                    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Let Sonique run in the background", fontWeight = FontWeight.Medium)
+                            Text(
+                                "Android limits Sonique's battery use, so agent apps may time out while Sonique is " +
+                                    "closed. In App info > Battery, choose Unrestricted.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        TextButton(onClick = {
+                            context.startActivity(
+                                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                            )
+                        }) { Text("Open") }
+                    }
+                }
+            }
             SettingsCard(onClick = null) {
                 Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {

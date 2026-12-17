@@ -8,6 +8,7 @@ import com.metrolist.innertubex.extraction.AudioQuality
 import com.metrolist.innertubex.extraction.ContentHints
 import com.metrolist.innertubex.extraction.ExtractedStream
 import com.metrolist.innertubex.extraction.InnerTubeExtractor
+import com.metrolist.innertubex.extraction.StreamResolveException
 import com.metrolist.innertubex.extraction.YtConfigParserImpl
 import com.metrolist.innertubex.pages.AlbumItem
 import com.metrolist.innertubex.pages.ArtistItem
@@ -35,6 +36,9 @@ import io.github.amandhakar.sonique.source.ShelfItem
 import io.github.amandhakar.sonique.source.StreamingSource
 import io.github.amandhakar.sonique.source.Track
 import io.ktor.client.HttpClient
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeout
@@ -80,6 +84,8 @@ class YouTubeMusicSource(httpClient: HttpClient) : StreamingSource, BrowsableSou
             .filter { it.id != track.id }
 
     override suspend fun home(chip: HomeChip?): HomeFeed {
+        // Set up YouTube's visitor id before the first browse, so home and playback share one session.
+        ensureVisitorData()
         val first = innerTube.home(chip?.token)
         val sections = first.sections.toMutableList()
         // The first page holds only a few shelves; YouTube Music's app loads more as you scroll.
@@ -176,17 +182,63 @@ class YouTubeMusicSource(httpClient: HttpClient) : StreamingSource, BrowsableSou
 
     private suspend fun extract(videoId: String): ExtractedStream {
         // Sonique's player reads plain audio files, so ask only for direct streams (no SABR, no HLS).
-        // InnerTubeX then picks a client that works without a PO token.
-        val direct = ContentHints().directOnly()
-        extractor.extract(videoId = videoId, hints = direct, audioQuality = AudioQuality.HIGH)?.let { return it }
-        // Slower fallback: this TV client works without a token but makes us wait out its ads (6-30 s).
-        val tv = ContentHints(playbackClientOverrideId = "TVHTML5_SAMSUNG").directOnly()
-        extractor.extract(videoId = videoId, hints = tv, audioQuality = AudioQuality.HIGH)?.let { return it }
-        throw IOException("YouTube didn't return a playable stream for this song")
+        // Each attempt can fail with "unavailable" when YouTube refuses that player client, so a failure moves on to
+        // the next one instead of giving up: InnerTubeX's automatic pick first, then clients that need no PO token.
+        val attempts =
+            listOf(
+                ContentHints().directOnly(),
+                // Slower: this TV client makes us wait out its ads (6-30 s), but YouTube rarely refuses it.
+                ContentHints(playbackClientOverrideId = "TVHTML5_SAMSUNG").directOnly(),
+                ContentHints(playbackClientOverrideId = "VISIONOS_0_1").directOnly(),
+                ContentHints(playbackClientOverrideId = "TVHTML5").directOnly(),
+                // Last resort: a file with video too. Bigger, but the player only plays its sound.
+                ContentHints().directOnly(allowProgressive = true),
+            )
+        ensureVisitorData()
+        var firstFailure: StreamResolveException? = null
+        for (hints in attempts) {
+            try {
+                extractor.extract(videoId = videoId, hints = hints, audioQuality = AudioQuality.HIGH)?.let { return it }
+            } catch (e: CancellationException) {
+                currentCoroutineContext().ensureActive()
+            } catch (e: StreamResolveException) {
+                if (e.reason == StreamResolveException.Reason.AGE_RESTRICTED) {
+                    throw IOException("YouTube only plays this song for signed-in adults", e)
+                }
+                if (firstFailure == null) firstFailure = e
+            } catch (e: IllegalArgumentException) {
+                // An unknown client id in this InnerTubeX version: try the next one.
+            }
+        }
+        throw IOException(
+            "YouTube wouldn't play this song (${firstFailure?.message ?: "no playable stream"})",
+            firstFailure,
+        )
     }
 
-    private fun ContentHints.directOnly() =
-        withStreamCapabilities(allowHls = false, allowSabr = false, allowBoundedRange = true, allowProgressive = false)
+    /**
+     * YouTube refuses some token-free player clients ("unavailable") unless the request carries visitor data, which
+     * InnerTubeX only fetches by itself when it has a PO-token provider. Fetch it once and keep it in the session.
+     */
+    private suspend fun ensureVisitorData() {
+        if (!innerTube.visitorData.isNullOrBlank()) return
+        try {
+            innerTube.fetchFreshVisitorData() // keeps it in the session by itself
+        } catch (e: CancellationException) {
+            // InnerTubeX also uses this when its session changed mid-request; only our own cancellation stops here.
+            currentCoroutineContext().ensureActive()
+        } catch (_: Exception) {
+            // Without it the extractor still tries the clients that don't need it.
+        }
+    }
+
+    private fun ContentHints.directOnly(allowProgressive: Boolean = false) =
+        withStreamCapabilities(
+            allowHls = false,
+            allowSabr = false,
+            allowBoundedRange = true,
+            allowProgressive = allowProgressive,
+        )
 
     @OptIn(ExperimentalTime::class)
     private fun ExtractedStream.toResolved(): ResolvedStream.Http {
@@ -206,7 +258,7 @@ class YouTubeMusicSource(httpClient: HttpClient) : StreamingSource, BrowsableSou
 
     companion object {
         const val ID = "yt"
-        private const val RESOLVE_TIMEOUT_MS = 60_000L
+        private const val RESOLVE_TIMEOUT_MS = 120_000L
         private const val HOME_EXTRA_PAGES = 2
         private const val PLAYLIST_EXTRA_PAGES = 4
         private const val MIN_URL_LIFETIME_MS = 5 * 60_000L

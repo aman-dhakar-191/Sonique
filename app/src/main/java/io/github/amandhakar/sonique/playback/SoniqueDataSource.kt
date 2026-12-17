@@ -54,6 +54,23 @@ class SoniqueDataSource(
     private var refreshedAfter403 = false
     private var opened = false
 
+    /**
+     * Runs a resolve. The player only treats an IOException as a problem with this song (and moves on to the next);
+     * anything else would show as "Unexpected ..." and stop the queue, so it is passed on as an IOException.
+     */
+    private fun <T> resolveOrIoError(block: suspend () -> T): T =
+        try {
+            runBlocking { block() }
+        } catch (e: IOException) {
+            throw e
+        } catch (e: InterruptedException) {
+            throw java.io.InterruptedIOException("Stopped").apply { initCause(e) }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw java.io.InterruptedIOException("Stopped").apply { initCause(e) }
+        } catch (e: Exception) {
+            throw IOException(e.message ?: "Couldn't load this song", e)
+        }
+
     override fun open(dataSpec: DataSpec): Long {
         uri = dataSpec.uri
         val source = dataSpec.uri.authority.orEmpty()
@@ -62,7 +79,7 @@ class SoniqueDataSource(
         trackId = track
         val streaming = sources.streaming(source) ?: throw IOException("Unknown music source '$source'")
 
-        when (val resolved = runBlocking { streaming.resolve(track) }) {
+        when (val resolved = resolveOrIoError { streaming.resolve(track) }) {
             is ResolvedStream.Local -> {
                 val delegate = localFactory.createDataSource()
                 local = delegate
@@ -102,7 +119,7 @@ class SoniqueDataSource(
                 // The URL expired or was refused: ask the source again once, then retry.
                 result.close()
                 refreshedAfter403 = true
-                val fresh = runBlocking { sources.streaming(sourceId.orEmpty())?.resolve(trackId.orEmpty(), forceRefresh = true) }
+                val fresh = resolveOrIoError { sources.streaming(sourceId.orEmpty())?.resolve(trackId.orEmpty(), forceRefresh = true) }
                 http = fresh as? ResolvedStream.Http ?: throw IOException("Couldn't refresh the stream")
                 return openChunk()
             }

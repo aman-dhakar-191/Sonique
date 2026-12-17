@@ -7,13 +7,16 @@ import io.github.amandhakar.agenttools.schema
 import io.github.amandhakar.sonique.SoniqueApplication
 import io.github.amandhakar.sonique.playback.PlayerConnection
 import io.github.amandhakar.sonique.source.Track
-import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.ConcurrentHashMap
@@ -24,9 +27,7 @@ import java.util.concurrent.ConcurrentHashMap
  * playing or the liked list, so no tool asks on the phone.
  */
 class SoniqueAgentTools : AgentToolService() {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val graph get() = (application as SoniqueApplication).graph
-    private var connection: PlayerConnection? = null
 
     override fun isEnabled(): Boolean = AgentPrefs(this).enabled
 
@@ -39,25 +40,9 @@ class SoniqueAgentTools : AgentToolService() {
     override fun tools(): List<AgentTool> =
         listOf(searchSongs, playSong, pauseResume, skip, nowPlaying, likeSong, listLiked, playLiked)
 
-    override fun onDestroy() {
-        connection?.release()
-        connection = null
-        scope.cancel()
-        super.onDestroy()
-    }
-
     // ------------------------------------------------------------------------------------------ Helpers
 
-    /** The player, connected. Runs on the main thread. */
-    private suspend fun player(): PlayerConnection =
-        withContext(Dispatchers.Main.immediate) {
-            val p = connection ?: PlayerConnection(this@SoniqueAgentTools).also {
-                it.connect(scope)
-                connection = it
-            }
-            check(p.awaitConnected()) { "Sonique's player didn't start. Open Sonique once and try again." }
-            p
-        }
+    private suspend fun player(): PlayerConnection = AgentPlayer.get(this)
 
     private fun trackJson(t: Track): JSONObject =
         JSONObject()
@@ -82,18 +67,60 @@ class SoniqueAgentTools : AgentToolService() {
     /** A song the agent named by id: from earlier search results, the liked list or what's in the queue. */
     private fun known(id: String): Track? =
         seen[id] ?: graph.library.liked.value.firstOrNull { it.id == id }
-            ?: connection?.state?.value?.queue?.firstOrNull { it.id == id }
+            ?: AgentPlayer.current()?.state?.value?.queue?.firstOrNull { it.id == id }
 
-    private suspend fun playWithRadio(p: PlayerConnection, track: Track) {
-        withContext(Dispatchers.Main.immediate) { p.play(listOf(track), 0) }
-        scope.launch {
-            val radio =
-                runCatching {
-                    withContext(Dispatchers.IO) { graph.sources.streaming(track.sourceId)?.radio(track).orEmpty() }
-                }.getOrDefault(emptyList())
-            p.appendIfCurrent(track.id, radio)
+    /**
+     * Gets the stream for [track] ready before the player asks for it, so a song YouTube won't play is reported
+     * to the agent now, instead of failing quietly after the call has returned. Returns the problem, or null.
+     */
+    private suspend fun prepare(track: Track): String? {
+        val source = graph.sources.streaming(track.sourceId) ?: return "Sonique can't play songs from this source"
+        return try {
+            withContext(Dispatchers.IO) { withTimeout(PREPARE_TIMEOUT_MS) { source.resolve(track.sourceTrackId) } }
+            null
+        } catch (e: TimeoutCancellationException) {
+            "YouTube took too long to answer"
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            e.message ?: e.javaClass.simpleName
         }
     }
+
+    /**
+     * Plays [tracks] from [startIndex]. If YouTube won't play that song, tries the next few. Waits until music is
+     * actually playing, so the player service is running in the foreground before the call ends.
+     */
+    private suspend fun start(tracks: List<Track>, startIndex: Int): ToolResult {
+        val p = player()
+        val problems = JSONArray()
+        var index = startIndex
+        while (index < tracks.size && index < startIndex + MAX_TRIES) {
+            val problem = prepare(tracks[index])
+            if (problem == null) {
+                withContext(Dispatchers.Main.immediate) { p.play(tracks, index) }
+                val state = waitForPlayback(p)
+                if (problems.length() > 0) state.put("skipped", problems)
+                return ToolResult.json(state)
+            }
+            problems.put(JSONObject().put("song", trackJson(tracks[index])).put("problem", problem))
+            index++
+        }
+        return ToolResult.error("YouTube wouldn't play these songs right now: $problems")
+    }
+
+    /** Waits up to [timeoutMs] for the player to start playing or report an error, then describes it. */
+    private suspend fun waitForPlayback(p: PlayerConnection, timeoutMs: Long = START_TIMEOUT_MS): JSONObject {
+        withTimeoutOrNull(timeoutMs) { p.state.first { it.isPlaying || it.error != null } }
+        return stateJson(p, settleMs = 0)
+    }
+
+    private suspend fun radioFor(track: Track): List<Track> =
+        withTimeoutOrNull(RADIO_TIMEOUT_MS) {
+            runCatching {
+                withContext(Dispatchers.IO) { graph.sources.streaming(track.sourceId)?.radio(track).orEmpty() }
+            }.getOrDefault(emptyList())
+        }.orEmpty().filterNot { it.id == track.id }
 
     /** What's playing now, after giving the player a moment to settle. */
     private suspend fun stateJson(p: PlayerConnection, settleMs: Long = 600): JSONObject {
@@ -156,9 +183,19 @@ class SoniqueAgentTools : AgentToolService() {
                         search(query).firstOrNull() ?: throw IllegalArgumentException("Nothing found for \"$query\"")
                     else -> throw IllegalArgumentException("Give id or query")
                 }
-            val p = player()
-            playWithRadio(p, track)
-            ToolResult.json(stateJson(p, settleMs = 1500).put("started", trackJson(track)))
+            coroutineScope {
+                val radio = async { radioFor(track) }
+                val problem = prepare(track)
+                if (problem != null) {
+                    radio.cancel()
+                    ToolResult.error("YouTube wouldn't play \"${track.title}\" right now: $problem")
+                } else {
+                    val p = player()
+                    val queue = listOf(track) + radio.await()
+                    withContext(Dispatchers.Main.immediate) { p.play(queue, 0) }
+                    ToolResult.json(waitForPlayback(p))
+                }
+            }
         }
 
     private val pauseResume =
@@ -179,7 +216,7 @@ class SoniqueAgentTools : AgentToolService() {
                     else -> throw IllegalArgumentException("action must be pause, resume or toggle")
                 }
             }
-            ToolResult.json(stateJson(p))
+            ToolResult.json(if (action == "pause") stateJson(p) else waitForPlayback(p))
         }
 
     private val skip =
@@ -198,7 +235,8 @@ class SoniqueAgentTools : AgentToolService() {
                     else -> throw IllegalArgumentException("direction must be next or previous")
                 }
             }
-            ToolResult.json(stateJson(p))
+            delay(300)
+            ToolResult.json(waitForPlayback(p))
         }
 
     private val nowPlaying =
@@ -260,12 +298,15 @@ class SoniqueAgentTools : AgentToolService() {
             val liked = graph.library.liked.value
             require(liked.isNotEmpty()) { "There are no liked songs yet" }
             val tracks = if (args.optBoolean("shuffle", false)) liked.shuffled() else liked
-            val p = player()
-            withContext(Dispatchers.Main.immediate) { p.play(tracks, 0) }
-            ToolResult.json(stateJson(p, settleMs = 1500))
+            start(tracks, 0)
         }
 
     private companion object {
+        const val PREPARE_TIMEOUT_MS = 60_000L
+        const val START_TIMEOUT_MS = 20_000L
+        const val RADIO_TIMEOUT_MS = 10_000L
+        const val MAX_TRIES = 3
+
         /** Songs agents have seen in search results, so play_song and like_song can take their ids. */
         val seen = ConcurrentHashMap<String, Track>()
     }

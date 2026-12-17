@@ -33,6 +33,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
@@ -92,6 +93,7 @@ class MainActivity : ComponentActivity() {
 }
 
 private enum class Tab(val label: String, val icon: ImageVector) {
+    Home("Home", Icons.Default.Home),
     Search("Search", Icons.Default.Search),
     Liked("Liked", Icons.Default.Favorite),
 }
@@ -101,7 +103,7 @@ private fun SoniqueApp(vm: MainViewModel = viewModel()) {
     val playerState by vm.player.state.collectAsState()
     val liked by vm.liked.collectAsState()
     val likedIds = remember(liked) { liked.mapTo(HashSet()) { it.id } }
-    var tab by rememberSaveable { mutableStateOf(Tab.Search) }
+    var tab by rememberSaveable { mutableStateOf(Tab.Home) }
     var playerOpen by rememberSaveable { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
 
@@ -125,7 +127,10 @@ private fun SoniqueApp(vm: MainViewModel = viewModel()) {
                         Tab.entries.forEach { t ->
                             NavigationBarItem(
                                 selected = tab == t,
-                                onClick = { tab = t },
+                                onClick = {
+                                    tab = t
+                                    vm.closeAllCollections()
+                                },
                                 icon = { Icon(t.icon, contentDescription = null) },
                                 label = { Text(t.label) },
                             )
@@ -135,7 +140,17 @@ private fun SoniqueApp(vm: MainViewModel = viewModel()) {
             },
         ) { padding ->
             Box(Modifier.padding(padding).fillMaxSize()) {
-                when (tab) {
+                val openCollection = vm.collections.lastOrNull()
+                if (openCollection != null) {
+                    if (!playerOpen) BackHandler { vm.closeCollection() }
+                    CollectionScreen(
+                        state = openCollection,
+                        vm = vm,
+                        likedIds = likedIds,
+                        currentId = playerState.current?.id,
+                    )
+                } else when (tab) {
+                    Tab.Home -> HomeScreen(vm = vm, onSearch = { tab = Tab.Search })
                     Tab.Search ->
                         SearchScreen(
                             vm = vm,
@@ -203,7 +218,7 @@ private fun SearchScreen(vm: MainViewModel, likedIds: Set<String>, currentId: St
             !state.searched -> Message("Search YouTube Music to start listening.")
             else ->
                 LazyColumn(Modifier.fillMaxSize()) {
-                    itemsIndexed(state.results, key = { _, t -> t.id }) { _, track ->
+                    itemsIndexed(state.results, key = { i, t -> "$i/${t.id}" }) { _, track ->
                         TrackRow(
                             track = track,
                             playing = track.id == currentId,
@@ -243,7 +258,7 @@ private fun LikedScreen(
                 FilledIconButton(onClick = { onPlay(0) }) { Icon(Icons.Default.PlayArrow, contentDescription = "Play all") }
             }
         }
-        itemsIndexed(liked, key = { _, t -> t.id }) { index, track ->
+        itemsIndexed(liked, key = { i, t -> "$i/${t.id}" }) { index, track ->
             TrackRow(
                 track = track,
                 playing = track.id == currentId,
@@ -257,14 +272,14 @@ private fun LikedScreen(
 }
 
 @Composable
-private fun Message(text: String) {
+internal fun Message(text: String) {
     Box(Modifier.fillMaxWidth().padding(32.dp), Alignment.Center) {
         Text(text, style = MaterialTheme.typography.bodyLarge)
     }
 }
 
 @Composable
-private fun Cover(url: String?, size: Int, modifier: Modifier = Modifier) {
+internal fun Cover(url: String?, size: Int, modifier: Modifier = Modifier) {
     AsyncImage(
         model = url,
         contentDescription = null,
@@ -278,7 +293,7 @@ private fun Cover(url: String?, size: Int, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun TrackRow(
+internal fun TrackRow(
     track: Track,
     playing: Boolean,
     liked: Boolean,

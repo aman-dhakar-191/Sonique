@@ -21,6 +21,7 @@ import com.metrolist.innertubex.pages.albumPage
 import com.metrolist.innertubex.pages.artistPage
 import com.metrolist.innertubex.pages.home
 import com.metrolist.innertubex.pages.moreItems
+import com.metrolist.innertubex.pages.moreQueue
 import com.metrolist.innertubex.pages.moreSections
 import com.metrolist.innertubex.pages.playlistPage
 import com.metrolist.innertubex.pages.searchPage
@@ -75,13 +76,17 @@ class YouTubeMusicSource(httpClient: HttpClient) : StreamingSource, BrowsableSou
             .filterIsInstance<SongItem>()
             .map { it.toTrack() }
 
-    override suspend fun radio(track: Track): List<Track> =
-        innerTube
-            .watchQueue(videoId = track.sourceTrackId)
-            .items
-            .items
-            .map { it.toTrack() }
-            .filter { it.id != track.id }
+    override suspend fun radio(track: Track): List<Track> {
+        // A song alone gives a queue of just that song. YouTube Music's "Start radio" asks for the song's mix
+        // playlist (RDAMVM + video id), which holds similar songs; one more page brings it to about 50.
+        val mixId = "RDAMVM${track.sourceTrackId}"
+        val first = innerTube.watchQueue(videoId = track.sourceTrackId, playlistId = mixId).items
+        val songs = first.items.toMutableList()
+        first.continuation?.let { more ->
+            runCatching { innerTube.moreQueue(more, playlistId = mixId) }.getOrNull()?.let { songs += it.items }
+        }
+        return songs.map { it.toTrack() }.filter { it.id != track.id }.distinctBy { it.id }
+    }
 
     override suspend fun home(chip: HomeChip?): HomeFeed {
         // Set up YouTube's visitor id before the first browse, so home and playback share one session.

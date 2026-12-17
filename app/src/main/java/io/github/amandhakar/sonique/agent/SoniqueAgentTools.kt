@@ -34,7 +34,8 @@ class SoniqueAgentTools : AgentToolService() {
     override fun instructions(): String =
         "Sonique is the user's music player for YouTube Music. Song ids look like yt:dQw4w9WgXcQ. Use search_songs, " +
             "then play_song with an id from the results (or just a query to play the top result). Playing a single " +
-            "song fills the queue with similar songs. Ask the user in chat before changing their liked songs " +
+            "song replaces the queue with that song and similar songs (like YouTube Music's Start radio); pass " +
+            "mode next or end to add it to the current queue instead. Ask the user in chat before changing their liked songs " +
             "unless they asked for it."
 
     override fun tools(): List<AgentTool> =
@@ -99,7 +100,7 @@ class SoniqueAgentTools : AgentToolService() {
             val problem = prepare(tracks[index])
             if (problem == null) {
                 withContext(Dispatchers.Main.immediate) { p.play(tracks, index) }
-                val state = waitForPlayback(p)
+                val state = waitForPlayback(p, tracks[index].id)
                 if (problems.length() > 0) state.put("skipped", problems)
                 return ToolResult.json(state)
             }
@@ -109,9 +110,18 @@ class SoniqueAgentTools : AgentToolService() {
         return ToolResult.error("YouTube wouldn't play these songs right now: $problems")
     }
 
-    /** Waits up to [timeoutMs] for the player to start playing or report an error, then describes it. */
-    private suspend fun waitForPlayback(p: PlayerConnection, timeoutMs: Long = START_TIMEOUT_MS): JSONObject {
-        withTimeoutOrNull(timeoutMs) { p.state.first { it.isPlaying || it.error != null } }
+    /**
+     * Waits up to [timeoutMs] for the player to be playing [songId] (any song if null), or to report an error, then
+     * describes it. Checking the song matters: the old song is still "playing" for a moment after a switch.
+     */
+    private suspend fun waitForPlayback(
+        p: PlayerConnection,
+        songId: String?,
+        timeoutMs: Long = START_TIMEOUT_MS,
+    ): JSONObject {
+        withTimeoutOrNull(timeoutMs) {
+            p.state.first { it.error != null || (it.isPlaying && (songId == null || it.current?.id == songId)) }
+        }
         return stateJson(p, settleMs = 0)
     }
 
@@ -120,7 +130,7 @@ class SoniqueAgentTools : AgentToolService() {
             runCatching {
                 withContext(Dispatchers.IO) { graph.sources.streaming(track.sourceId)?.radio(track).orEmpty() }
             }.getOrDefault(emptyList())
-        }.orEmpty().filterNot { it.id == track.id }
+        }.orEmpty().filterNot { it.id == track.id }.onEach { seen[it.id] = it }
 
     /** What's playing now, after giving the player a moment to settle. */
     private suspend fun stateJson(p: PlayerConnection, settleMs: Long = 600): JSONObject {
@@ -171,6 +181,11 @@ class SoniqueAgentTools : AgentToolService() {
                 schema {
                     string("id", "Song id, like yt:dQw4w9WgXcQ")
                     string("query", "Search and play the top result, if no id")
+                    string(
+                        "mode",
+                        "now (default): play it now and replace the queue with similar songs. next: play it after " +
+                            "the current song. end: add it to the end of the queue. next and end keep the queue.",
+                    )
                 },
         ) { args ->
             val id = args.optString("id").trim()
@@ -183,6 +198,19 @@ class SoniqueAgentTools : AgentToolService() {
                         search(query).firstOrNull() ?: throw IllegalArgumentException("Nothing found for \"$query\"")
                     else -> throw IllegalArgumentException("Give id or query")
                 }
+            val mode = args.optString("mode").trim().lowercase().ifEmpty { "now" }
+            require(mode in setOf("now", "next", "end")) { "mode must be now, next or end" }
+            if (mode != "now") {
+                val problem = prepare(track)
+                if (problem != null) {
+                    return@AgentTool ToolResult.error("YouTube wouldn't play \"${track.title}\" right now: $problem")
+                }
+                val p = player()
+                val wasEmpty = p.state.value.queue.isEmpty()
+                withContext(Dispatchers.Main.immediate) { if (mode == "next") p.playNext(track) else p.addToQueue(track) }
+                val state = if (wasEmpty) waitForPlayback(p, track.id) else stateJson(p)
+                return@AgentTool ToolResult.json(state.put("added", trackJson(track)).put("mode", mode))
+            }
             coroutineScope {
                 val radio = async { radioFor(track) }
                 val problem = prepare(track)
@@ -193,7 +221,7 @@ class SoniqueAgentTools : AgentToolService() {
                     val p = player()
                     val queue = listOf(track) + radio.await()
                     withContext(Dispatchers.Main.immediate) { p.play(queue, 0) }
-                    ToolResult.json(waitForPlayback(p))
+                    ToolResult.json(waitForPlayback(p, track.id))
                 }
             }
         }
@@ -216,7 +244,7 @@ class SoniqueAgentTools : AgentToolService() {
                     else -> throw IllegalArgumentException("action must be pause, resume or toggle")
                 }
             }
-            ToolResult.json(if (action == "pause") stateJson(p) else waitForPlayback(p))
+            ToolResult.json(if (action == "pause") stateJson(p) else waitForPlayback(p, null))
         }
 
     private val skip =
@@ -228,6 +256,7 @@ class SoniqueAgentTools : AgentToolService() {
             inputSchema = schema { string("direction", "next or previous (default next)") },
         ) { args ->
             val p = player()
+            val before = p.state.value.current?.id
             withContext(Dispatchers.Main.immediate) {
                 when (args.optString("direction").trim().lowercase().ifEmpty { "next" }) {
                     "next" -> p.next()
@@ -235,8 +264,12 @@ class SoniqueAgentTools : AgentToolService() {
                     else -> throw IllegalArgumentException("direction must be next or previous")
                 }
             }
-            delay(300)
-            ToolResult.json(waitForPlayback(p))
+            withTimeoutOrNull(START_TIMEOUT_MS) {
+                // "previous" can restart the same song, so only "next" waits for a different one.
+                val forward = args.optString("direction").trim().lowercase().ifEmpty { "next" } == "next"
+                p.state.first { it.error != null || (it.isPlaying && (!forward || it.current?.id != before)) }
+            }
+            ToolResult.json(stateJson(p, settleMs = 0))
         }
 
     private val nowPlaying =
@@ -304,7 +337,7 @@ class SoniqueAgentTools : AgentToolService() {
     private companion object {
         const val PREPARE_TIMEOUT_MS = 60_000L
         const val START_TIMEOUT_MS = 20_000L
-        const val RADIO_TIMEOUT_MS = 10_000L
+        const val RADIO_TIMEOUT_MS = 15_000L
         const val MAX_TRIES = 3
 
         /** Songs agents have seen in search results, so play_song and like_song can take their ids. */

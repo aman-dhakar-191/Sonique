@@ -13,7 +13,10 @@ val signingKeystore = System.getenv("SIGNING_KEYSTORE_PATH")
 
 android {
     namespace = "io.github.amandhakar.sonique"
-    compileSdk = 36
+    // InnerTubeX 0.14 and OkHttp 5.5 need compileSdk 37 or newer.
+    compileSdk {
+        version = release(37)
+    }
 
     defaultConfig {
         applicationId = "io.github.amandhakar.sonique"

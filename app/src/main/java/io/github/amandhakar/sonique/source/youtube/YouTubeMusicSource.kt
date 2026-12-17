@@ -1,0 +1,124 @@
+package io.github.amandhakar.sonique.source.youtube
+
+import com.metrolist.innertubex.InnerTube
+import com.metrolist.innertubex.cipher.PlayerConfigRepository
+import com.metrolist.innertubex.cipher.RemotePlayerConfigStore
+import com.metrolist.innertubex.cipher.YouTubeCipherService
+import com.metrolist.innertubex.extraction.AudioQuality
+import com.metrolist.innertubex.extraction.ContentHints
+import com.metrolist.innertubex.extraction.ExtractedStream
+import com.metrolist.innertubex.extraction.InnerTubeExtractor
+import com.metrolist.innertubex.extraction.YtConfigParserImpl
+import com.metrolist.innertubex.pages.SearchFilter
+import com.metrolist.innertubex.pages.SongItem
+import com.metrolist.innertubex.pages.searchPage
+import com.metrolist.innertubex.pages.watchQueue
+import io.github.amandhakar.sonique.source.ResolvedStream
+import io.github.amandhakar.sonique.source.StreamingSource
+import io.github.amandhakar.sonique.source.Track
+import io.ktor.client.HttpClient
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeout
+import java.io.IOException
+import java.util.concurrent.ConcurrentHashMap
+import kotlin.time.ExperimentalTime
+
+/**
+ * YouTube Music through its internal InnerTube API, using InnerTubeX (the library Metrolist uses).
+ * No Google sign-in. This is against YouTube's terms and breaks when YouTube changes things;
+ * the fix is usually a newer InnerTubeX version.
+ */
+class YouTubeMusicSource(httpClient: HttpClient) : StreamingSource {
+    override val id = ID
+    override val displayName = "YouTube Music"
+
+    private val innerTube = InnerTube(httpClient)
+    private val configStore = RemotePlayerConfigStore(httpClient, PlayerConfigRepository.disabled())
+    private val cipher = YouTubeCipherService(httpClient, configStore)
+    private val extractor =
+        InnerTubeExtractor(
+            configParser = YtConfigParserImpl(httpClient, innerTube, configStore, cipherService = cipher),
+            cipherService = cipher,
+            innerTube = innerTube,
+        )
+
+    private val cache = ConcurrentHashMap<String, ResolvedStream.Http>()
+    private val resolveLock = Mutex()
+
+    override suspend fun search(query: String): List<Track> =
+        innerTube
+            .searchPage(query, SearchFilter.SONGS)
+            .items
+            .filterIsInstance<SongItem>()
+            .map { it.toTrack() }
+
+    override suspend fun radio(track: Track): List<Track> =
+        innerTube
+            .watchQueue(videoId = track.sourceTrackId)
+            .items
+            .items
+            .map { it.toTrack() }
+            .filter { it.id != track.id }
+
+    override suspend fun resolve(sourceTrackId: String, forceRefresh: Boolean): ResolvedStream =
+        resolveLock.withLock {
+            val now = System.currentTimeMillis()
+            if (!forceRefresh) {
+                cache[sourceTrackId]
+                    ?.takeIf { it.expiresAtMs == null || it.expiresAtMs - now > MIN_URL_LIFETIME_MS }
+                    ?.let { return@withLock it }
+            }
+            val stream = withTimeout(RESOLVE_TIMEOUT_MS) { extract(sourceTrackId) }
+            stream.toResolved().also { cache[sourceTrackId] = it }
+        }
+
+    private suspend fun extract(videoId: String): ExtractedStream {
+        // Sonique's player reads plain audio files, so ask only for direct streams (no SABR, no HLS).
+        // InnerTubeX then picks a client that works without a PO token.
+        val direct = ContentHints().directOnly()
+        extractor.extract(videoId = videoId, hints = direct, audioQuality = AudioQuality.HIGH)?.let { return it }
+        // Slower fallback: this TV client works without a token but makes us wait out its ads (6-30 s).
+        val tv = ContentHints(playbackClientOverrideId = "TVHTML5_SAMSUNG").directOnly()
+        extractor.extract(videoId = videoId, hints = tv, audioQuality = AudioQuality.HIGH)?.let { return it }
+        throw IOException("YouTube didn't return a playable stream for this song")
+    }
+
+    private fun ContentHints.directOnly() =
+        withStreamCapabilities(allowHls = false, allowSabr = false, allowBoundedRange = true, allowProgressive = false)
+
+    @OptIn(ExperimentalTime::class)
+    private fun ExtractedStream.toResolved(): ResolvedStream.Http {
+        val chunk =
+            when {
+                rangeChunkSizeBytes > 0 && (requireBoundedRange || useRangeChunks) -> rangeChunkSizeBytes
+                else -> DEFAULT_CHUNK_BYTES
+            }
+        return ResolvedStream.Http(
+            url = audioUrl,
+            headers = headers,
+            contentLength = contentLengthBytes?.takeIf { it > 0 },
+            chunkSizeBytes = chunk,
+            expiresAtMs = expiresAt?.toEpochMilliseconds(),
+        )
+    }
+
+    companion object {
+        const val ID = "yt"
+        private const val RESOLVE_TIMEOUT_MS = 60_000L
+        private const val MIN_URL_LIFETIME_MS = 5 * 60_000L
+
+        // googlevideo slows down or refuses long open-ended reads; smaller ranges keep it fast.
+        private const val DEFAULT_CHUNK_BYTES = 4L * 1024 * 1024
+    }
+}
+
+internal fun SongItem.toTrack() =
+    Track(
+        id = Track.id(YouTubeMusicSource.ID, id),
+        title = title,
+        artist = artists.joinToString(", ") { it.name }.ifBlank { "Unknown artist" },
+        album = album?.name,
+        durationMs = durationSeconds?.let { it * 1000L },
+        artworkUrl = thumbnail,
+    )

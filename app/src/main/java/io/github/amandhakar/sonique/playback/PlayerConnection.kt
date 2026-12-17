@@ -93,6 +93,7 @@ class PlayerConnection(private val context: Context) {
 
     fun play(tracks: List<Track>, startIndex: Int) =
         withController {
+            dismissError()
             it.setMediaItems(tracks.map(Track::toMediaItem), startIndex, 0L)
             it.prepare()
             it.play()
@@ -134,13 +135,26 @@ class PlayerConnection(private val context: Context) {
 
     fun resume() =
         withController {
+            dismissError()
             if (it.playbackState == Player.STATE_IDLE) it.prepare()
             it.play()
         }
 
-    fun next() = withController { it.seekToNextMediaItem() }
+    fun next() =
+        withController {
+            dismissError()
+            if (it.playbackState == Player.STATE_IDLE) it.prepare()
+            it.seekToNextMediaItem()
+            it.play()
+        }
 
-    fun previous() = withController { it.seekToPrevious() }
+    fun previous() =
+        withController {
+            dismissError()
+            if (it.playbackState == Player.STATE_IDLE) it.prepare()
+            it.seekToPrevious()
+            it.play()
+        }
 
     fun seekTo(positionMs: Long) = withController { it.seekTo(positionMs) }
 

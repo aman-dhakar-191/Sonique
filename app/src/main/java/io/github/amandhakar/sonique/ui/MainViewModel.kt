@@ -17,6 +17,8 @@ import io.github.amandhakar.sonique.source.HomeFeed
 import io.github.amandhakar.sonique.source.Shelf
 import io.github.amandhakar.sonique.source.ShelfItem
 import io.github.amandhakar.sonique.source.Track
+import io.github.amandhakar.sonique.library.Playlist
+import io.github.amandhakar.sonique.source.LOCAL_PLAYLISTS
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -52,6 +54,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     val player = PlayerConnection(app).also { it.connect(viewModelScope) }
     val liked = graph.library.liked
+    val playlists = graph.playlists.playlists
 
     var query by mutableStateOf("")
     var search by mutableStateOf(SearchUiState())
@@ -94,6 +97,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun selectChip(chip: HomeChip) = loadHome(if (home.chip == chip) null else chip)
 
     fun openCollection(ref: CollectionRef) {
+        if (ref.sourceId == LOCAL_PLAYLISTS) {
+            // Shown live from the playlist store by the screen, so edits show up at once.
+            collections += CollectionUiState(ref, loading = false)
+            return
+        }
         val source = graph.sources.get(ref.sourceId) as? BrowsableSource ?: return
         collections += CollectionUiState(ref)
         val index = collections.lastIndex
@@ -174,6 +182,20 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun toggleLike(track: Track) = graph.library.toggle(track)
+
+    fun openPlaylist(playlist: Playlist) =
+        openCollection(CollectionRef(LOCAL_PLAYLISTS, CollectionRef.Kind.PLAYLIST, playlist.id, playlist.name, artworkUrl = playlist.tracks.firstOrNull()?.artworkUrl))
+
+    fun createPlaylist(name: String, tracks: List<Track> = emptyList()) = graph.playlists.create(name, tracks)
+
+    fun addToPlaylist(playlistId: String, track: Track) = graph.playlists.add(playlistId, listOf(track))
+
+    fun removeFromPlaylist(playlistId: String, track: Track) = graph.playlists.remove(playlistId, setOf(track.id))
+
+    fun deletePlaylist(playlistId: String) {
+        graph.playlists.delete(playlistId)
+        collections.removeAll { it.ref.sourceId == LOCAL_PLAYLISTS && it.ref.id == playlistId }
+    }
 
     override fun onCleared() {
         player.release()

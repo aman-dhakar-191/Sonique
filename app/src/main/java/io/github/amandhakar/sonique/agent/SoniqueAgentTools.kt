@@ -6,7 +6,11 @@ import io.github.amandhakar.agenttools.ToolResult
 import io.github.amandhakar.agenttools.schema
 import io.github.amandhakar.sonique.SoniqueApplication
 import io.github.amandhakar.sonique.playback.PlayerConnection
+import io.github.amandhakar.sonique.library.Playlist
+import io.github.amandhakar.sonique.source.CollectionPage
+import io.github.amandhakar.sonique.source.CollectionRef
 import io.github.amandhakar.sonique.source.Track
+import io.github.amandhakar.sonique.source.youtube.YouTubeMusicSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
@@ -36,10 +40,15 @@ class SoniqueAgentTools : AgentToolService() {
             "then play_song with an id from the results (or just a query to play the top result). Playing a single " +
             "song replaces the queue with that song and similar songs (like YouTube Music's Start radio); pass " +
             "mode next or end to add it to the current queue instead. Ask the user in chat before changing their liked songs " +
-            "unless they asked for it."
+            "unless they asked for it. Playlists are kept on the phone; name them by id or exact name. To play an " +
+            "album, use search_albums then play_album (or get_album to see its songs). Deleting a playlist is only " +
+            "done in the app."
 
     override fun tools(): List<AgentTool> =
-        listOf(searchSongs, playSong, pauseResume, skip, nowPlaying, likeSong, listLiked, playLiked)
+        listOf(
+            searchSongs, playSong, pauseResume, skip, nowPlaying, likeSong, listLiked, playLiked,
+            listPlaylists, createPlaylist, addToPlaylist, removeFromPlaylist, playPlaylist, searchAlbums, getAlbum, playAlbum,
+        )
 
     // ------------------------------------------------------------------------------------------ Helpers
 
@@ -68,6 +77,7 @@ class SoniqueAgentTools : AgentToolService() {
     /** A song the agent named by id: from earlier search results, the liked list or what's in the queue. */
     private fun known(id: String): Track? =
         seen[id] ?: graph.library.liked.value.firstOrNull { it.id == id }
+            ?: graph.playlists.playlists.value.firstNotNullOfOrNull { p -> p.tracks.firstOrNull { it.id == id } }
             ?: AgentPlayer.current()?.state?.value?.queue?.firstOrNull { it.id == id }
 
     /**
@@ -334,6 +344,205 @@ class SoniqueAgentTools : AgentToolService() {
             start(tracks, 0)
         }
 
+    // ------------------------------------------------------------------------------------------ Playlists and albums
+
+    private val playlists get() = graph.playlists
+
+    /** The playlist an agent named, by id or exact name. */
+    private fun playlist(args: JSONObject): Playlist {
+        val key = args.optString("playlist").trim()
+        require(key.isNotEmpty()) { "Give playlist (its id or name)" }
+        return playlists.get(key) ?: playlists.byName(key)
+            ?: throw IllegalArgumentException(
+                "No playlist \"$key\". Playlists: " +
+                    playlists.playlists.value.joinToString { "${it.name} (${it.id})" }.ifEmpty { "none yet" },
+            )
+    }
+
+    /** The songs for [ids] (a JSON array or comma-separated string). Every id must be one the agent has seen. */
+    private fun songs(args: JSONObject, key: String = "ids"): List<Track> {
+        val raw = args.opt(key)
+        val ids =
+            when (raw) {
+                is JSONArray -> (0 until raw.length()).map { raw.optString(it).trim() }
+                is String -> raw.split(',').map { it.trim() }
+                else -> emptyList()
+            }.filter { it.isNotEmpty() }
+        val unknown = ids.filter { known(it) == null }
+        require(unknown.isEmpty()) {
+            "Unknown song ids: ${unknown.joinToString()}. Use search_songs, list_liked_songs or get_album first."
+        }
+        return ids.mapNotNull { known(it) }.distinctBy { it.id }
+    }
+
+    private fun playlistJson(p: Playlist, withSongs: Boolean): JSONObject =
+        JSONObject()
+            .put("id", p.id)
+            .put("name", p.name)
+            .put("songCount", p.tracks.size)
+            .apply { if (withSongs) put("songs", tracksJson(p.tracks)) }
+
+    private fun albumJson(ref: CollectionRef): JSONObject =
+        JSONObject().put("id", ref.id).put("title", ref.title).apply { ref.subtitle?.let { put("by", it) } }
+
+    private suspend fun album(args: JSONObject): CollectionPage {
+        val id = args.optString("id").trim()
+        val query = args.optString("query").trim()
+        val ref =
+            when {
+                id.isNotEmpty() -> albumsSeen[id] ?: CollectionRef(YouTubeMusicSource.ID, CollectionRef.Kind.ALBUM, id, "")
+                query.isNotEmpty() ->
+                    withContext(Dispatchers.IO) { graph.youtube.searchAlbums(query) }.firstOrNull()
+                        ?: throw IllegalArgumentException("No album found for \"$query\"")
+                else -> throw IllegalArgumentException("Give id or query")
+            }
+        val page = withContext(Dispatchers.IO) { graph.youtube.open(ref) }
+        page.tracks.forEach { seen[it.id] = it }
+        return page
+    }
+
+    private val listPlaylists =
+        AgentTool(
+            name = "list_playlists",
+            title = "List playlists",
+            description = "The user's playlists in Sonique, newest first. Give playlist to also get its songs.",
+            inputSchema = schema { string("playlist", "A playlist's id or name, to list its songs") },
+        ) { args ->
+            if (args.optString("playlist").isNotBlank()) {
+                ToolResult.json(playlistJson(playlist(args), withSongs = true))
+            } else {
+                val all = playlists.playlists.value
+                ToolResult.json(JSONObject().put("playlists", JSONArray().apply { all.forEach { put(playlistJson(it, false)) } }))
+            }
+        }
+
+    private val createPlaylist =
+        AgentTool(
+            name = "create_playlist",
+            title = "Create a playlist",
+            description = "Makes a new playlist, optionally with songs (ids from search_songs, list_liked_songs or get_album).",
+            readOnly = false,
+            inputSchema =
+                schema {
+                    string("name", "The playlist's name", required = true)
+                    string("ids", "Song ids to put in it, comma-separated, in order")
+                },
+        ) { args ->
+            val name = args.optString("name").trim()
+            require(name.isNotEmpty()) { "name is empty" }
+            require(playlists.byName(name) == null) { "A playlist named \"$name\" already exists. Use add_to_playlist." }
+            val p = playlists.create(name, songs(args))
+            ToolResult.json(playlistJson(p, withSongs = true))
+        }
+
+    private val addToPlaylist =
+        AgentTool(
+            name = "add_to_playlist",
+            title = "Add songs to a playlist",
+            description = "Adds songs to the end of a playlist. Songs already in it are skipped.",
+            readOnly = false,
+            inputSchema =
+                schema {
+                    string("playlist", "The playlist's id or name", required = true)
+                    string("ids", "Song ids, comma-separated", required = true)
+                },
+        ) { args ->
+            val p = playlist(args)
+            val tracks = songs(args)
+            require(tracks.isNotEmpty()) { "Give ids" }
+            val added = playlists.add(p.id, tracks)
+            ToolResult.json(playlistJson(playlists.get(p.id) ?: p, withSongs = false).put("added", added))
+        }
+
+    private val removeFromPlaylist =
+        AgentTool(
+            name = "remove_from_playlist",
+            title = "Remove songs from a playlist",
+            description = "Takes songs out of a playlist. The songs stay liked if they were.",
+            readOnly = false,
+            inputSchema =
+                schema {
+                    string("playlist", "The playlist's id or name", required = true)
+                    string("ids", "Song ids to remove, comma-separated", required = true)
+                },
+        ) { args ->
+            val p = playlist(args)
+            val raw = args.optString("ids")
+            val ids = raw.split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+            require(ids.isNotEmpty()) { "Give ids" }
+            val removed = playlists.remove(p.id, ids)
+            ToolResult.json(playlistJson(playlists.get(p.id) ?: p, withSongs = false).put("removed", removed))
+        }
+
+    private val playPlaylist =
+        AgentTool(
+            name = "play_playlist",
+            title = "Play a playlist",
+            description = "Plays one of the user's playlists from the start, or shuffled. Replaces the queue.",
+            readOnly = false,
+            inputSchema =
+                schema {
+                    string("playlist", "The playlist's id or name", required = true)
+                    boolean("shuffle", "Shuffle it (default false)")
+                },
+        ) { args ->
+            val p = playlist(args)
+            require(p.tracks.isNotEmpty()) { "\"${p.name}\" has no songs yet" }
+            start(if (args.optBoolean("shuffle", false)) p.tracks.shuffled() else p.tracks, 0)
+        }
+
+    private val searchAlbums =
+        AgentTool(
+            name = "search_albums",
+            title = "Search albums",
+            description = "Searches YouTube Music for albums, like \"Ruby JENNIE\". Returns id, title and artist.",
+            inputSchema =
+                schema {
+                    string("query", "Album, artist or both", required = true)
+                    integer("limit", "Most albums to return (default 5)", min = 1, max = 20)
+                },
+        ) { args ->
+            val query = args.optString("query").trim()
+            require(query.isNotEmpty()) { "query is empty" }
+            val found = withContext(Dispatchers.IO) { graph.youtube.searchAlbums(query) }.take(args.optInt("limit", 5).coerceIn(1, 20))
+            found.forEach { albumsSeen[it.id] = it }
+            ToolResult.json(JSONObject().put("albums", JSONArray().apply { found.forEach { put(albumJson(it)) } }))
+        }
+
+    private val getAlbum =
+        AgentTool(
+            name = "get_album",
+            title = "Album songs",
+            description = "Lists an album's songs (with ids for add_to_playlist). Give an id from search_albums, or a query.",
+            inputSchema =
+                schema {
+                    string("id", "Album id from search_albums")
+                    string("query", "Search and use the top album, if no id")
+                },
+        ) { args ->
+            val page = album(args)
+            ToolResult.json(albumJson(page.ref).put("songs", tracksJson(page.tracks)))
+        }
+
+    private val playAlbum =
+        AgentTool(
+            name = "play_album",
+            title = "Play an album",
+            description = "Plays an album from the first song, or shuffled. Replaces the queue. Give an id from search_albums, or a query.",
+            readOnly = false,
+            inputSchema =
+                schema {
+                    string("id", "Album id from search_albums")
+                    string("query", "Search and play the top album, if no id")
+                    boolean("shuffle", "Shuffle it (default false)")
+                },
+        ) { args ->
+            val page = album(args)
+            require(page.tracks.isNotEmpty()) { "\"${page.ref.title}\" has no playable songs" }
+            val result = start(if (args.optBoolean("shuffle", false)) page.tracks.shuffled() else page.tracks, 0)
+            result
+        }
+
     private companion object {
         const val PREPARE_TIMEOUT_MS = 60_000L
         const val START_TIMEOUT_MS = 20_000L
@@ -342,5 +551,8 @@ class SoniqueAgentTools : AgentToolService() {
 
         /** Songs agents have seen in search results, so play_song and like_song can take their ids. */
         val seen = ConcurrentHashMap<String, Track>()
+
+        /** Albums agents have seen in search_albums, so get_album and play_album keep their titles. */
+        val albumsSeen = ConcurrentHashMap<String, CollectionRef>()
     }
 }

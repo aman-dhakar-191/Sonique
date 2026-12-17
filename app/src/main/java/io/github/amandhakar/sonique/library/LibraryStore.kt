@@ -30,6 +30,11 @@ class LibraryStore(context: Context) {
 
     fun isLiked(id: String): Boolean = _liked.value.any { it.id == id }
 
+    /** Likes or unlikes [track]. A liked song moves to the top. */
+    fun setLiked(track: Track, liked: Boolean) {
+        if (isLiked(track.id) != liked) toggle(track)
+    }
+
     fun toggle(track: Track) {
         _liked.update { list -> if (list.any { it.id == track.id }) list.filterNot { it.id == track.id } else listOf(track) + list }
         val snapshot = _liked.value

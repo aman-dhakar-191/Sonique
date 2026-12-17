@@ -35,5 +35,17 @@
                 <action android:name="androidx.media3.session.MediaSessionService" />
             </intent-filter>
         </service>
+
+        <!-- Tools for AI agents through Agent Bridge. Off until Settings > AI agents is turned on. -->
+        <service
+            android:name=".agent.SoniqueAgentTools"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="io.github.amandhakar.agenttools.TOOL_SERVICE" />
+            </intent-filter>
+            <meta-data
+                android:name="io.github.amandhakar.agenttools.DESCRIPTION"
+                android:value="Search YouTube Music, play songs and liked songs, pause, skip, see what's playing, like songs" />
+        </service>
     </application>
 </manifest>

@@ -145,7 +145,7 @@ class SoniqueAgentTools : AgentToolService() {
     /** What's playing now, after giving the player a moment to settle. */
     private suspend fun stateJson(p: PlayerConnection, settleMs: Long = 600): JSONObject {
         delay(settleMs)
-        val s = p.state.value
+        val s = p.snapshot()
         return JSONObject().apply {
             put("playing", s.isPlaying)
             s.current?.let { put("song", trackJson(it)) } ?: put("song", JSONObject.NULL)
@@ -216,7 +216,7 @@ class SoniqueAgentTools : AgentToolService() {
                     return@AgentTool ToolResult.error("YouTube wouldn't play \"${track.title}\" right now: $problem")
                 }
                 val p = player()
-                val wasEmpty = p.state.value.queue.isEmpty()
+                val wasEmpty = p.snapshot().queue.isEmpty()
                 withContext(Dispatchers.Main.immediate) { if (mode == "next") p.playNext(track) else p.addToQueue(track) }
                 val state = if (wasEmpty) waitForPlayback(p, track.id) else stateJson(p)
                 return@AgentTool ToolResult.json(state.put("added", trackJson(track)).put("mode", mode))
@@ -266,7 +266,7 @@ class SoniqueAgentTools : AgentToolService() {
             inputSchema = schema { string("direction", "next or previous (default next)") },
         ) { args ->
             val p = player()
-            val before = p.state.value.current?.id
+            val before = p.snapshot().current?.id
             withContext(Dispatchers.Main.immediate) {
                 when (args.optString("direction").trim().lowercase().ifEmpty { "next" }) {
                     "next" -> p.next()
@@ -304,7 +304,7 @@ class SoniqueAgentTools : AgentToolService() {
             val id = args.optString("id").trim()
             val track =
                 if (id.isEmpty()) {
-                    player().state.value.current ?: throw IllegalArgumentException("Nothing is playing")
+                    player().snapshot().current ?: throw IllegalArgumentException("Nothing is playing")
                 } else {
                     known(id) ?: throw IllegalArgumentException("Unknown song id $id. Use search_songs first.")
                 }

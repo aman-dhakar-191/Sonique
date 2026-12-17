@@ -105,6 +105,7 @@ private fun SoniqueApp(vm: MainViewModel = viewModel()) {
     val likedIds = remember(liked) { liked.mapTo(HashSet()) { it.id } }
     var tab by rememberSaveable { mutableStateOf(Tab.Home) }
     var playerOpen by rememberSaveable { mutableStateOf(false) }
+    var settingsOpen by rememberSaveable { mutableStateOf(false) }
     val snackbar = remember { SnackbarHostState() }
 
     AskForNotifications()
@@ -129,6 +130,7 @@ private fun SoniqueApp(vm: MainViewModel = viewModel()) {
                                 selected = tab == t,
                                 onClick = {
                                     tab = t
+                                    settingsOpen = false
                                     vm.closeAllCollections()
                                 },
                                 icon = { Icon(t.icon, contentDescription = null) },
@@ -141,7 +143,10 @@ private fun SoniqueApp(vm: MainViewModel = viewModel()) {
         ) { padding ->
             Box(Modifier.padding(padding).fillMaxSize()) {
                 val openCollection = vm.collections.lastOrNull()
-                if (openCollection != null) {
+                if (settingsOpen) {
+                    if (!playerOpen) BackHandler { settingsOpen = false }
+                    SettingsScreen(onBack = { settingsOpen = false })
+                } else if (openCollection != null) {
                     if (!playerOpen) BackHandler { vm.closeCollection() }
                     CollectionScreen(
                         state = openCollection,
@@ -150,7 +155,7 @@ private fun SoniqueApp(vm: MainViewModel = viewModel()) {
                         currentId = playerState.current?.id,
                     )
                 } else when (tab) {
-                    Tab.Home -> HomeScreen(vm = vm, onSearch = { tab = Tab.Search })
+                    Tab.Home -> HomeScreen(vm = vm, onSearch = { tab = Tab.Search }, onSettings = { settingsOpen = true })
                     Tab.Search ->
                         SearchScreen(
                             vm = vm,

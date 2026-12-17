@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -45,7 +46,7 @@ import io.github.amandhakar.sonique.source.Shelf
 import io.github.amandhakar.sonique.source.ShelfItem
 
 @Composable
-internal fun HomeScreen(vm: MainViewModel, onSearch: () -> Unit) {
+internal fun HomeScreen(vm: MainViewModel, onSearch: () -> Unit, onSettings: () -> Unit) {
     val state = vm.home
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
         item {
@@ -61,6 +62,7 @@ internal fun HomeScreen(vm: MainViewModel, onSearch: () -> Unit) {
                 )
                 IconButton(onClick = onSearch) { Icon(Icons.Default.Search, contentDescription = "Search") }
                 IconButton(onClick = { vm.loadHome() }) { Icon(Icons.Default.Refresh, contentDescription = "Refresh") }
+                IconButton(onClick = onSettings) { Icon(Icons.Default.Settings, contentDescription = "Settings") }
             }
         }
         if (state.chips.isNotEmpty()) {

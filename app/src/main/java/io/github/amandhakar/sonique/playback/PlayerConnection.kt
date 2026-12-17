@@ -15,9 +15,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 data class PlayerUiState(
     val current: Track? = null,
@@ -38,6 +40,7 @@ class PlayerConnection(private val context: Context) {
     private var controller: MediaController? = null
     private var pending: ((MediaController) -> Unit)? = null
     private var ticker: Job? = null
+    private val connected = MutableStateFlow(false)
 
     private val listener =
         object : Player.Listener {
@@ -56,6 +59,7 @@ class PlayerConnection(private val context: Context) {
             {
                 val built = runCatching { future.get() }.getOrNull() ?: return@addListener
                 controller = built
+                connected.value = true
                 built.addListener(listener)
                 pending?.invoke(built)
                 pending = null
@@ -76,7 +80,12 @@ class PlayerConnection(private val context: Context) {
         ticker?.cancel()
         controller?.release()
         controller = null
+        connected.value = false
     }
+
+    /** Waits until the player service is connected. False if it didn't connect within [timeoutMs]. */
+    suspend fun awaitConnected(timeoutMs: Long = 5_000): Boolean =
+        withTimeoutOrNull(timeoutMs) { connected.first { it } } ?: false
 
     private fun withController(action: (MediaController) -> Unit) {
         controller?.let(action) ?: run { pending = action }
@@ -119,6 +128,14 @@ class PlayerConnection(private val context: Context) {
                 if (it.playbackState == Player.STATE_IDLE) it.prepare()
                 it.play()
             }
+        }
+
+    fun pause() = withController { it.pause() }
+
+    fun resume() =
+        withController {
+            if (it.playbackState == Player.STATE_IDLE) it.prepare()
+            it.play()
         }
 
     fun next() = withController { it.seekToNextMediaItem() }

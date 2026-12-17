@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- One-colour Orbit mark for Android 13+ themed icons. The launcher tints it; only the shapes matter. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:pathData="M28.63,44.77 A27,27 0 0,1 78.47,42.59"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="4"
+        android:strokeLineCap="round" />
+    <path
+        android:fillType="evenOdd"
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M36,54 A18,18 0 1,0 72,54 A18,18 0 1,0 36,54 Z M49,54 A5,5 0 1,0 59,54 A5,5 0 1,0 49,54 Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M72.97,42.59 A5.5,5.5 0 1,0 83.97,42.59 A5.5,5.5 0 1,0 72.97,42.59 Z" />
+</vector>

@@ -1,6 +1,7 @@
 <resources>
-    <color name="ic_launcher_background">#FF1B1030</color>
-    <style name="Theme.Sonique" parent="android:Theme.Material.NoActionBar">
+    <!-- Window theme shown before Compose draws (light). Colours match the Orbit palette in ui/theme/Theme.kt. -->
+    <style name="Theme.Sonique" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/sonique_background_light</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>

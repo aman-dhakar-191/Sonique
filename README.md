@@ -19,7 +19,9 @@ controls, a mini player and a liked-songs list. There is no Google sign-in.
 - **YouTube Music** comes from [InnerTubeX](https://github.com/MetrolistGroup/innertubex), the
   library Metrolist uses. Sonique asks for direct audio streams without a PO token and falls back
   to another client when that fails.
-- **Liked songs** are kept in a small JSON file in the app's private storage.
+- **Liked songs, playlists and the queue** are kept in small JSON files in the app's private storage.
+- **Look and motion** follow the shared app design system (`ui/theme`). Icons are Material Symbols Rounded
+  (Apache-2.0, `licenses/material-symbols`).
 
 ## Licence
 

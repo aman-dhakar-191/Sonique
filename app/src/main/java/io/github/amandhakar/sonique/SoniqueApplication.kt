@@ -4,11 +4,14 @@ import android.app.Application
 import android.content.Context
 import io.github.amandhakar.sonique.library.LibraryStore
 import io.github.amandhakar.sonique.library.PlaylistStore
+import io.github.amandhakar.sonique.playback.QueueStore
 import io.github.amandhakar.sonique.playback.SoniqueDataSource
 import io.github.amandhakar.sonique.source.SourceRegistry
 import io.github.amandhakar.sonique.source.youtube.YouTubeMusicSource
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
 
@@ -21,6 +24,8 @@ class SoniqueApplication : Application() {
         graph = AppGraph(this)
     }
 }
+
+data class PlaybackFailure(val mediaId: String, val title: String)
 
 /** The app's long-lived objects. Add new music sources to [sources]. */
 class AppGraph(context: Context) {
@@ -37,4 +42,11 @@ class AppGraph(context: Context) {
     val library = LibraryStore(context)
     val playlists = PlaylistStore(context)
     val dataSourceFactory = SoniqueDataSource.Factory(context, sources, okHttp)
+    val queue = QueueStore(context)
+    val prefs = AppPrefs(context)
+    val network = NetworkStatus(context)
+
+    /** Songs the player couldn't play, for the message the app shows. */
+    val playbackFailures =
+        MutableSharedFlow<PlaybackFailure>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
 }

@@ -11,7 +11,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.json.JSONArray
-import org.json.JSONObject
 import java.io.File
 
 /**
@@ -41,37 +40,26 @@ class LibraryStore(context: Context) {
         scope.launch { save(snapshot) }
     }
 
+    /** Likes [track] again at [index], where it was before an unlike that is being undone. */
+    fun restore(track: Track, index: Int) {
+        _liked.update { list ->
+            if (list.any { it.id == track.id }) list else list.toMutableList().apply { add(index.coerceIn(0, size), track) }
+        }
+        val snapshot = _liked.value
+        scope.launch { save(snapshot) }
+    }
+
     private fun load(): List<Track> =
         runCatching {
             if (!file.exists()) return emptyList()
             val array = JSONArray(file.readText())
-            (0 until array.length()).map { i ->
-                val o = array.getJSONObject(i)
-                Track(
-                    id = o.getString("id"),
-                    title = o.optString("title"),
-                    artist = o.optString("artist"),
-                    album = o.optString("album").ifBlank { null },
-                    durationMs = o.optLong("durationMs", -1L).takeIf { it > 0 },
-                    artworkUrl = o.optString("artworkUrl").ifBlank { null },
-                )
-            }
+            (0 until array.length()).map { trackFromJson(array.getJSONObject(it)) }
         }.getOrDefault(emptyList())
 
     @Synchronized
     private fun save(tracks: List<Track>) {
         val array = JSONArray()
-        tracks.forEach { t ->
-            array.put(
-                JSONObject()
-                    .put("id", t.id)
-                    .put("title", t.title)
-                    .put("artist", t.artist)
-                    .put("album", t.album ?: "")
-                    .put("durationMs", t.durationMs ?: -1L)
-                    .put("artworkUrl", t.artworkUrl ?: ""),
-            )
-        }
+        tracks.forEach { array.put(trackToJson(it)) }
         val tmp = File(file.parentFile, "liked.json.tmp")
         tmp.writeText(array.toString())
         tmp.renameTo(file)

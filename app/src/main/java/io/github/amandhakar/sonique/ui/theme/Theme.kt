@@ -1,7 +1,11 @@
 package io.github.amandhakar.sonique.ui.theme
 
+import android.content.res.AssetManager
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
@@ -9,6 +13,7 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.ExperimentalTextApi
@@ -17,121 +22,113 @@ import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
-import io.github.amandhakar.sonique.R
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
-// Sonique's "Orbit" palette: lilac and violet with a gold accent (the moon in the logo).
-// Text roles pass 4.5:1 contrast on the surfaces they sit on.
+// The shared design system (look "A, calm"): neutrals are the same in every app of the family and
+// only the accent is Sonique's own violet. Gold stays in the icon.
+private fun palette(dark: Boolean): ColorScheme {
+    fun c(light: Long, night: Long) = Color(if (dark) night else light)
 
-private val OrbitDark = darkColorScheme(
-    primary = Color(0xFFBFA6FF),
-    onPrimary = Color(0xFF24124F),
-    primaryContainer = Color(0xFF3D2B7A),
-    onPrimaryContainer = Color(0xFFE8DEFF),
-    secondary = Color(0xFFFFD166),
-    onSecondary = Color(0xFF3A2A00),
-    secondaryContainer = Color(0xFF574200),
-    onSecondaryContainer = Color(0xFFFFE6A6),
-    tertiary = Color(0xFF8FD3FF),
-    onTertiary = Color(0xFF00344D),
-    background = Color(0xFF0E0F16),
-    onBackground = Color(0xFFF2F0FA),
-    surface = Color(0xFF161824),
-    onSurface = Color(0xFFF2F0FA),
-    surfaceVariant = Color(0xFF292D40),
-    onSurfaceVariant = Color(0xFFA7ABBE),
-    surfaceDim = Color(0xFF0E0F16),
-    surfaceBright = Color(0xFF33374A),
-    surfaceContainerLowest = Color(0xFF0B0C12),
-    surfaceContainerLow = Color(0xFF161824),
-    surfaceContainer = Color(0xFF1F2232),
-    surfaceContainerHigh = Color(0xFF292D40),
-    surfaceContainerHighest = Color(0xFF33374A),
-    outline = Color(0xFF4A4F66),
-    outlineVariant = Color(0xFF33374A),
-    inverseSurface = Color(0xFFF2F0FA),
-    inverseOnSurface = Color(0xFF1C1A24),
-    inversePrimary = Color(0xFF5B3FD9),
-    error = Color(0xFFFF8A8A),
-    onError = Color(0xFF4A0008),
-)
+    val background = c(0xFFF7F7FA, 0xFF0F1118)
+    val surface = c(0xFFFFFFFF, 0xFF181B24)
+    val container = c(0xFFF0F0F5, 0xFF1F2330)
+    val containerHigh = c(0xFFE9E9F0, 0xFF272B3A)
+    val onSurface = c(0xFF1A1B22, 0xFFF2F1F7)
+    val onSurfaceVariant = c(0xFF4B4E5C, 0xFFA8ACBD)
+    val accent = c(0xFF5B3FD9, 0xFFBFA6FF)
+    val onAccent = c(0xFFFFFFFF, 0xFF0F1118)
+    val accentContainer = c(0xFFE8DEFF, 0xFF3D2B7A)
+    val onAccentContainer = c(0xFF1C0B52, 0xFFE8DEFF)
+    val base = if (dark) darkColorScheme() else lightColorScheme()
+    return base.copy(
+        primary = accent,
+        onPrimary = onAccent,
+        primaryContainer = accentContainer,
+        onPrimaryContainer = onAccentContainer,
+        inversePrimary = c(0xFFBFA6FF, 0xFF5B3FD9),
+        secondary = accent,
+        onSecondary = onAccent,
+        secondaryContainer = accentContainer,
+        onSecondaryContainer = onAccentContainer,
+        tertiary = accent,
+        onTertiary = onAccent,
+        background = background,
+        onBackground = onSurface,
+        surface = surface,
+        onSurface = onSurface,
+        surfaceVariant = containerHigh,
+        onSurfaceVariant = onSurfaceVariant,
+        surfaceTint = accent,
+        surfaceDim = background,
+        surfaceBright = surface,
+        surfaceContainerLowest = surface,
+        surfaceContainerLow = surface,
+        surfaceContainer = container,
+        surfaceContainerHigh = containerHigh,
+        surfaceContainerHighest = containerHigh,
+        outline = c(0xFF767A8C, 0xFF7A8096),
+        outlineVariant = c(0xFFDCDDE5, 0xFF2C3040),
+        inverseSurface = c(0xFF1A1B22, 0xFFF2F1F7),
+        inverseOnSurface = c(0xFFF7F7FA, 0xFF0F1118),
+        error = c(0xFFBA1A1A, 0xFFFF8A8A),
+        onError = c(0xFFFFFFFF, 0xFF0F1118),
+    )
+}
 
-private val OrbitLight = lightColorScheme(
-    primary = Color(0xFF5B3FD9),
-    onPrimary = Color(0xFFFFFFFF),
-    primaryContainer = Color(0xFFE8DEFF),
-    onPrimaryContainer = Color(0xFF1C0B52),
-    secondary = Color(0xFF8A6100),
-    onSecondary = Color(0xFFFFFFFF),
-    secondaryContainer = Color(0xFFFFE6A6),
-    onSecondaryContainer = Color(0xFF2B1F00),
-    tertiary = Color(0xFF00658E),
-    onTertiary = Color(0xFFFFFFFF),
-    background = Color(0xFFFBF9FF),
-    onBackground = Color(0xFF1C1A24),
-    surface = Color(0xFFFFFFFF),
-    onSurface = Color(0xFF1C1A24),
-    surfaceVariant = Color(0xFFE9E4F6),
-    onSurfaceVariant = Color(0xFF4E4B5C),
-    surfaceDim = Color(0xFFE2DDEF),
-    surfaceBright = Color(0xFFFFFFFF),
-    surfaceContainerLowest = Color(0xFFFFFFFF),
-    surfaceContainerLow = Color(0xFFF8F5FE),
-    surfaceContainer = Color(0xFFF2EEFB),
-    surfaceContainerHigh = Color(0xFFE9E4F6),
-    surfaceContainerHighest = Color(0xFFE2DDEF),
-    outline = Color(0xFF7A7690),
-    outlineVariant = Color(0xFFD3CDE2),
-    inverseSurface = Color(0xFF2F2D38),
-    inverseOnSurface = Color(0xFFF2F0FA),
-    inversePrimary = Color(0xFFBFA6FF),
-    error = Color(0xFFBA1A1A),
-    onError = Color(0xFFFFFFFF),
-)
-
-// Outfit for titles, Manrope for everything else. Both ship in res/font as variable fonts (OFL, see licenses/fonts).
+// Outfit for titles, Manrope for everything else. Both ship in assets/fonts as variable fonts (OFL, see
+// licenses/fonts). They are loaded from assets on purpose: for font resources Compose applies the weight through
+// a shared Paint, which skips it when two fonts ask for the same weight in a row and leaves the text hairline thin.
 @OptIn(ExperimentalTextApi::class)
-private fun variable(res: Int, weight: Int) =
-    Font(res, FontWeight(weight), variationSettings = FontVariation.Settings(FontVariation.weight(weight)))
-
-private val Outfit = FontFamily(
-    variable(R.font.outfit, 500),
-    variable(R.font.outfit, 600),
-    variable(R.font.outfit, 700),
-)
-
-private val Manrope = FontFamily(
-    variable(R.font.manrope, 400),
-    variable(R.font.manrope, 500),
-    variable(R.font.manrope, 600),
-    variable(R.font.manrope, 700),
-)
+private fun variable(assets: AssetManager, name: String, weight: Int) =
+    Font(
+        "fonts/$name.ttf",
+        assets,
+        FontWeight(weight),
+        variationSettings = FontVariation.Settings(FontVariation.weight(weight)),
+    )
 
 private val Base = Typography()
 
-private fun TextStyle.title(weight: Int) = copy(fontFamily = Outfit, fontWeight = FontWeight(weight))
-private fun TextStyle.body() = copy(fontFamily = Manrope)
+private fun TextStyle.styled(family: FontFamily, weight: Int, size: Int, line: Int) =
+    copy(fontFamily = family, fontWeight = FontWeight(weight), fontSize = size.sp, lineHeight = line.sp)
 
-val SoniqueTypography = Typography(
-    displayLarge = Base.displayLarge.title(700),
-    displayMedium = Base.displayMedium.title(700),
-    displaySmall = Base.displaySmall.title(700),
-    headlineLarge = Base.headlineLarge.title(700),
-    headlineMedium = Base.headlineMedium.title(700),
-    headlineSmall = Base.headlineSmall.title(700),
-    titleLarge = Base.titleLarge.title(700),
-    titleMedium = Base.titleMedium.title(600),
-    titleSmall = Base.titleSmall.title(600),
-    bodyLarge = Base.bodyLarge.body(),
-    bodyMedium = Base.bodyMedium.body(),
-    bodySmall = Base.bodySmall.body(),
-    labelLarge = Base.labelLarge.body(),
-    labelMedium = Base.labelMedium.body(),
-    labelSmall = Base.labelSmall.body(),
-)
+// The design system's type scale. Nothing is smaller than 12 sp.
+private fun typography(assets: AssetManager): Typography {
+    val outfit = FontFamily(listOf(500, 600, 700).map { variable(assets, "outfit", it) })
+    val manrope = FontFamily(listOf(400, 500, 600, 700).map { variable(assets, "manrope", it) })
+    return Typography(
+        displayLarge = Base.displayLarge.styled(outfit, 700, 57, 64),
+        displayMedium = Base.displayMedium.styled(outfit, 700, 45, 52),
+        displaySmall = Base.displaySmall.styled(outfit, 700, 32, 40),
+        headlineLarge = Base.headlineLarge.styled(outfit, 700, 32, 40),
+        headlineMedium = Base.headlineMedium.styled(outfit, 700, 32, 40),
+        headlineSmall = Base.headlineSmall.styled(outfit, 700, 24, 32),
+        titleLarge = Base.titleLarge.styled(outfit, 600, 20, 28),
+        titleMedium = Base.titleMedium.styled(manrope, 700, 16, 24),
+        titleSmall = Base.titleSmall.styled(manrope, 700, 14, 20),
+        bodyLarge = Base.bodyLarge.styled(manrope, 400, 16, 24),
+        bodyMedium = Base.bodyMedium.styled(manrope, 400, 14, 20),
+        bodySmall = Base.bodySmall.styled(manrope, 400, 12, 16),
+        labelLarge = Base.labelLarge.styled(manrope, 700, 14, 20),
+        labelMedium = Base.labelMedium.styled(manrope, 600, 12, 16),
+        labelSmall = Base.labelSmall.styled(manrope, 600, 12, 16),
+    )
+}
+
+/** Corners: fields and thumbnails 12, cards and covers 16, sheets and dialogs 28. Buttons and chips are round. */
+val SoniqueShapes =
+    Shapes(
+        extraSmall = RoundedCornerShape(12.dp),
+        small = RoundedCornerShape(12.dp),
+        medium = RoundedCornerShape(16.dp),
+        large = RoundedCornerShape(16.dp),
+        extraLarge = RoundedCornerShape(28.dp),
+    )
 
 /**
- * Light or dark follows the system. [dynamicColor] swaps the Orbit palette for wallpaper colours
- * (Android 12+); it is off so Sonique always looks like Sonique.
+ * Light or dark follows the system. [dynamicColor] swaps in wallpaper colours (Android 12+); it is off
+ * unless turned on in Settings.
  */
 @Composable
 fun SoniqueTheme(
@@ -139,14 +136,15 @@ fun SoniqueTheme(
     dynamicColor: Boolean = false,
     content: @Composable () -> Unit,
 ) {
+    val assets = LocalContext.current.assets
+    val type = remember(assets) { typography(assets) }
     val colors =
         when {
             dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
                 val context = LocalContext.current
                 if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
             }
-            darkTheme -> OrbitDark
-            else -> OrbitLight
+            else -> palette(darkTheme)
         }
-    MaterialTheme(colorScheme = colors, typography = SoniqueTypography, content = content)
+    MaterialTheme(colorScheme = colors, typography = type, shapes = SoniqueShapes, content = content)
 }

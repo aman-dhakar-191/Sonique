@@ -31,6 +31,7 @@ data class PlayerUiState(
     val durationMs: Long? = null,
     val queue: List<Track> = emptyList(),
     val currentIndex: Int = -1,
+    val repeatMode: Int = Player.REPEAT_MODE_OFF,
     val error: String? = null,
 )
 
@@ -125,6 +126,53 @@ class PlayerConnection(private val context: Context) {
             if (c.mediaItemCount == 0) play(listOf(track), 0) else c.addMediaItem(track.toMediaItem())
         }
 
+    /** Takes out one queued copy of [mediaId], the one at [index] if it is still there, to undo an add. */
+    fun removeQueued(mediaId: String, index: Int) =
+        withController { c ->
+            val at =
+                if (index in 0 until c.mediaItemCount && c.getMediaItemAt(index).mediaId == mediaId) {
+                    index
+                } else {
+                    (c.mediaItemCount - 1 downTo 0).firstOrNull { c.getMediaItemAt(it).mediaId == mediaId } ?: return@withController
+                }
+            c.removeMediaItem(at)
+        }
+
+    fun insertInQueue(index: Int, track: Track) =
+        withController { c -> c.addMediaItem(index.coerceIn(0, c.mediaItemCount), track.toMediaItem()) }
+
+    fun moveInQueue(from: Int, to: Int) =
+        withController { c ->
+            if (from in 0 until c.mediaItemCount && to in 0 until c.mediaItemCount && from != to) c.moveMediaItem(from, to)
+        }
+
+    /** Replaces everything after the current song, which keeps playing. */
+    fun setUpcoming(tracks: List<Track>) =
+        withController { c ->
+            val from = c.currentMediaItemIndex + 1
+            if (from <= c.mediaItemCount) c.replaceMediaItems(from, c.mediaItemCount, tracks.map(Track::toMediaItem))
+        }
+
+    fun cycleRepeat() =
+        withController { c ->
+            c.repeatMode =
+                when (c.repeatMode) {
+                    Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+                    Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+                    else -> Player.REPEAT_MODE_OFF
+                }
+        }
+
+    /** Goes back to a song that failed and tries it again. */
+    fun retry(mediaId: String) =
+        withController { c ->
+            dismissError()
+            val index = (0 until c.mediaItemCount).firstOrNull { c.getMediaItemAt(it).mediaId == mediaId }
+            if (index != null) c.seekTo(index, 0L)
+            c.prepare()
+            c.play()
+        }
+
     fun togglePlay() =
         withController {
             if (it.isPlaying) {
@@ -189,6 +237,7 @@ class PlayerConnection(private val context: Context) {
                 durationMs = c.duration.takeIf { d -> d > 0 },
                 queue = queue,
                 currentIndex = c.currentMediaItemIndex,
+                repeatMode = c.repeatMode,
             )
         }
     }

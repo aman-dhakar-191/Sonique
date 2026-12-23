@@ -11,6 +11,9 @@ data class Track(
     val album: String? = null,
     val durationMs: Long? = null,
     val artworkUrl: String? = null,
+    /** The first artist's and the album's page in the source, when the source links them. */
+    val artistId: String? = null,
+    val albumId: String? = null,
 ) {
     val sourceId: String get() = sourceIdOf(id)
     val sourceTrackId: String get() = sourceTrackIdOf(id)

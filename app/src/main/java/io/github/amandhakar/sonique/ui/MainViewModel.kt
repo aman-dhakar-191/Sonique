@@ -8,28 +8,38 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.amandhakar.sonique.SoniqueApplication
+import io.github.amandhakar.sonique.library.Playlist
 import io.github.amandhakar.sonique.playback.PlayerConnection
 import io.github.amandhakar.sonique.source.BrowsableSource
 import io.github.amandhakar.sonique.source.CollectionPage
 import io.github.amandhakar.sonique.source.CollectionRef
 import io.github.amandhakar.sonique.source.HomeChip
 import io.github.amandhakar.sonique.source.HomeFeed
+import io.github.amandhakar.sonique.source.LOCAL_PLAYLISTS
 import io.github.amandhakar.sonique.source.Shelf
 import io.github.amandhakar.sonique.source.ShelfItem
 import io.github.amandhakar.sonique.source.Track
-import io.github.amandhakar.sonique.library.Playlist
-import io.github.amandhakar.sonique.source.LOCAL_PLAYLISTS
+import io.github.amandhakar.sonique.source.youtube.YouTubeMusicSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 data class SearchUiState(
     val loading: Boolean = false,
-    val results: List<Track> = emptyList(),
+    /** What the results are for; null before the first search. */
+    val searched: String? = null,
+    val songs: List<Track> = emptyList(),
+    val artists: List<CollectionRef> = emptyList(),
+    val albums: List<CollectionRef> = emptyList(),
     val error: String? = null,
-    val searched: Boolean = false,
 )
 
 data class HomeUiState(
@@ -47,7 +57,13 @@ data class CollectionUiState(
     val error: String? = null,
 )
 
-private fun Exception.userMessage(what: String) = "$what didn't load: ${message ?: javaClass.simpleName}"
+/** A short message at the bottom of the screen, often with Undo or Try again. */
+data class Notice(
+    val text: String,
+    val actionLabel: String? = null,
+    val failed: Boolean = false,
+    val action: () -> Unit = {},
+)
 
 class MainViewModel(app: Application) : AndroidViewModel(app) {
     private val graph = (app as SoniqueApplication).graph
@@ -55,11 +71,15 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     val player = PlayerConnection(app).also { it.connect(viewModelScope) }
     val liked = graph.library.liked
     val playlists = graph.playlists.playlists
+    val online = graph.network.online
+    val recentSearches = graph.prefs.recentSearches
+
+    private val _notices = MutableSharedFlow<Notice>(extraBufferCapacity = 4, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    val notices: SharedFlow<Notice> = _notices.asSharedFlow()
 
     var query by mutableStateOf("")
     var search by mutableStateOf(SearchUiState())
         private set
-
     private var searchJob: Job? = null
 
     private val browsable: BrowsableSource? = graph.sources.all.filterIsInstance<BrowsableSource>().firstOrNull()
@@ -73,7 +93,22 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
     init {
         loadHome()
+        viewModelScope.launch {
+            graph.playbackFailures.collect { failure ->
+                val name = failure.title.ifBlank { "that song" }
+                val why = if (online.value) "Couldn't play “$name”." else "You're offline, so “$name” didn't play."
+                notify(Notice(why, "Try again", failed = true) { player.retry(failure.mediaId) })
+            }
+        }
     }
+
+    private fun notify(notice: Notice) {
+        _notices.tryEmit(notice)
+    }
+
+    /** Plain words for a failed load: never a server code. */
+    private fun failure(what: String) =
+        if (online.value) "Couldn't load $what. Try again in a moment." else "Couldn't load $what. Check your connection."
 
     fun loadHome(chip: HomeChip? = home.chip) {
         val source = browsable ?: return
@@ -89,7 +124,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
-                        home.copy(loading = false, error = e.userMessage("Home"))
+                        // The songs already loaded stay on screen; the message sits above them.
+                        home.copy(loading = false, error = failure("Home"))
                     }
             }
     }
@@ -102,9 +138,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             collections += CollectionUiState(ref, loading = false)
             return
         }
-        val source = graph.sources.get(ref.sourceId) as? BrowsableSource ?: return
         collections += CollectionUiState(ref)
-        val index = collections.lastIndex
+        load(collections.lastIndex, ref)
+    }
+
+    fun reload(index: Int) {
+        val ref = collections.getOrNull(index)?.ref ?: return
+        collections[index] = CollectionUiState(ref)
+        load(index, ref)
+    }
+
+    private fun load(index: Int, ref: CollectionRef) {
+        val source = graph.sources.get(ref.sourceId) as? BrowsableSource ?: return
         viewModelScope.launch {
             val result =
                 try {
@@ -113,7 +158,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    CollectionUiState(ref, loading = false, error = e.userMessage(ref.title))
+                    CollectionUiState(ref, loading = false, error = failure(ref.title.ifBlank { "this page" }))
                 }
             if (index < collections.size && collections[index].ref.id == ref.id) collections[index] = result
         }
@@ -124,6 +169,18 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun closeAllCollections() = collections.clear()
+
+    fun openArtist(track: Track) {
+        val id = track.artistId ?: return
+        openCollection(CollectionRef(track.sourceId, CollectionRef.Kind.ARTIST, id, track.artist.substringBefore(", ")))
+    }
+
+    fun openAlbum(track: Track) {
+        val id = track.albumId ?: return
+        openCollection(
+            CollectionRef(track.sourceId, CollectionRef.Kind.ALBUM, id, track.album.orEmpty(), artworkUrl = track.artworkUrl),
+        )
+    }
 
     fun playTracks(tracks: List<Track>, index: Int = 0, shuffle: Boolean = false) {
         if (tracks.isEmpty()) return
@@ -141,37 +198,58 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun search() {
-        val q = query.trim()
+    fun search(text: String = query) {
+        val q = text.trim()
         if (q.isEmpty()) return
+        query = q
+        graph.prefs.addSearch(q)
+        val youtube: YouTubeMusicSource = graph.youtube
         searchJob?.cancel()
         searchJob =
             viewModelScope.launch {
-                search = search.copy(loading = true, error = null)
+                search = SearchUiState(loading = true)
                 search =
                     try {
-                        val results = withContext(Dispatchers.IO) { graph.sources.all.first().search(q) }
-                        SearchUiState(results = results, searched = true)
+                        withContext(Dispatchers.IO) {
+                            coroutineScope {
+                                // Artists and albums are extras: if they fail, the songs still show.
+                                val artists = async { orEmpty { youtube.searchArtists(q) } }
+                                val albums = async { orEmpty { youtube.searchAlbums(q) } }
+                                val songs = youtube.search(q)
+                                SearchUiState(searched = q, songs = songs, artists = artists.await(), albums = albums.await())
+                            }
+                        }
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
-                        SearchUiState(error = "Search didn't work: ${e.message ?: e.javaClass.simpleName}", searched = true)
+                        val why = if (online.value) "Search didn't work. Try again in a moment." else "Search needs a connection."
+                        SearchUiState(searched = q, error = why)
                     }
             }
     }
+
+    private suspend fun <T> orEmpty(block: suspend () -> List<T>): List<T> =
+        try {
+            block()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            emptyList()
+        }
+
+    fun clearSearch() {
+        searchJob?.cancel()
+        query = ""
+        search = SearchUiState()
+    }
+
+    fun removeRecentSearch(text: String) = graph.prefs.removeSearch(text)
 
     /** Plays [track] now, then fills the queue with similar songs. */
     fun playWithRadio(track: Track) {
         player.play(listOf(track), 0)
         viewModelScope.launch {
-            val radio =
-                try {
-                    withContext(Dispatchers.IO) { graph.sources.streaming(track.sourceId)?.radio(track).orEmpty() }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    emptyList()
-                }
+            val radio = withContext(Dispatchers.IO) { orEmpty { graph.sources.streaming(track.sourceId)?.radio(track).orEmpty() } }
             player.appendIfCurrent(track.id, radio)
         }
     }
@@ -181,16 +259,68 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         if (index in tracks.indices) player.play(tracks, index)
     }
 
-    fun toggleLike(track: Track) = graph.library.toggle(track)
+    fun toggleLike(track: Track) {
+        val index = liked.value.indexOfFirst { it.id == track.id }
+        graph.library.toggle(track)
+        if (index >= 0) notify(Notice("Removed from liked songs", "Undo") { graph.library.restore(track, index) })
+    }
+
+    fun playNext(track: Track) {
+        val state = player.state.value
+        val at = state.currentIndex + 1
+        player.playNext(track)
+        if (state.queue.isNotEmpty()) notify(Notice("Playing next", "Undo") { player.removeQueued(track.id, at) })
+    }
+
+    fun addToQueue(track: Track) {
+        val state = player.state.value
+        val at = state.queue.size
+        player.addToQueue(track)
+        if (state.queue.isNotEmpty()) notify(Notice("Added to queue", "Undo") { player.removeQueued(track.id, at) })
+    }
+
+    fun removeFromQueue(index: Int) {
+        val track = player.state.value.queue.getOrNull(index) ?: return
+        player.removeQueued(track.id, index)
+        notify(Notice("Removed from queue", "Undo") { player.insertInQueue(index, track) })
+    }
+
+    fun shuffleUpcoming() {
+        val state = player.state.value
+        val upcoming = state.queue.drop(state.currentIndex + 1)
+        if (upcoming.size < 2) return
+        player.setUpcoming(upcoming.shuffled())
+        notify(Notice("Shuffled what's next", "Undo") { player.setUpcoming(upcoming) })
+    }
 
     fun openPlaylist(playlist: Playlist) =
-        openCollection(CollectionRef(LOCAL_PLAYLISTS, CollectionRef.Kind.PLAYLIST, playlist.id, playlist.name, artworkUrl = playlist.tracks.firstOrNull()?.artworkUrl))
+        openCollection(
+            CollectionRef(
+                LOCAL_PLAYLISTS,
+                CollectionRef.Kind.PLAYLIST,
+                playlist.id,
+                playlist.name,
+                artworkUrl = playlist.tracks.firstOrNull()?.artworkUrl,
+            ),
+        )
 
-    fun createPlaylist(name: String, tracks: List<Track> = emptyList()) = graph.playlists.create(name, tracks)
+    fun createPlaylist(name: String, track: Track? = null) {
+        graph.playlists.create(name, listOfNotNull(track))
+        if (track != null) notify(Notice("Added to ${name.trim()}"))
+    }
 
-    fun addToPlaylist(playlistId: String, track: Track) = graph.playlists.add(playlistId, listOf(track))
+    fun renamePlaylist(playlistId: String, name: String) = graph.playlists.rename(playlistId, name)
 
-    fun removeFromPlaylist(playlistId: String, track: Track) = graph.playlists.remove(playlistId, setOf(track.id))
+    fun addToPlaylist(playlist: Playlist, track: Track) {
+        graph.playlists.add(playlist.id, listOf(track))
+        notify(Notice("Added to ${playlist.name}", "Undo") { graph.playlists.remove(playlist.id, setOf(track.id)) })
+    }
+
+    fun removeFromPlaylist(playlistId: String, track: Track) {
+        val playlist = graph.playlists.get(playlistId) ?: return
+        graph.playlists.remove(playlistId, setOf(track.id))
+        notify(Notice("Removed from ${playlist.name}", "Undo") { graph.playlists.restore(playlistId, playlist.tracks) })
+    }
 
     fun deletePlaylist(playlistId: String) {
         graph.playlists.delete(playlistId)

@@ -77,6 +77,9 @@ class PlaylistStore(context: Context) {
         return removed
     }
 
+    /** Puts a playlist's songs back as they were, to undo a removal. */
+    fun restore(id: String, tracks: List<Track>) = change { list -> list.map { if (it.id == id) it.copy(tracks = tracks) else it } }
+
     fun rename(id: String, name: String) = change { list -> list.map { if (it.id == id) it.copy(name = name.trim()) else it } }
 
     fun delete(id: String) = change { list -> list.filterNot { it.id == id } }
@@ -129,6 +132,8 @@ internal fun trackToJson(t: Track): JSONObject =
         .put("album", t.album ?: "")
         .put("durationMs", t.durationMs ?: -1L)
         .put("artworkUrl", t.artworkUrl ?: "")
+        .put("artistId", t.artistId ?: "")
+        .put("albumId", t.albumId ?: "")
 
 internal fun trackFromJson(o: JSONObject): Track =
     Track(
@@ -138,4 +143,6 @@ internal fun trackFromJson(o: JSONObject): Track =
         album = o.optString("album").ifBlank { null },
         durationMs = o.optLong("durationMs", -1L).takeIf { it > 0 },
         artworkUrl = o.optString("artworkUrl").ifBlank { null },
+        artistId = o.optString("artistId").ifBlank { null },
+        albumId = o.optString("albumId").ifBlank { null },
     )

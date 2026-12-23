@@ -27,6 +27,7 @@ import io.github.amandhakar.sonique.source.Artwork
 import io.github.amandhakar.sonique.ui.MainActivity
 import io.github.amandhakar.sonique.widget.NowPlayingWidget
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
@@ -39,6 +40,10 @@ import kotlinx.coroutines.launch
 class PlaybackService : MediaSessionService() {
     private var session: MediaSession? = null
     private val scope = MainScope()
+
+    // One write at a time, in order, so an older queue never overwrites a newer one.
+    @kotlin.OptIn(ExperimentalCoroutinesApi::class)
+    private val writes = Dispatchers.IO.limitedParallelism(1)
     private var saveJob: Job? = null
     private var widgetJob: Job? = null
 
@@ -120,7 +125,7 @@ class PlaybackService : MediaSessionService() {
     private fun save(player: Player) {
         val store = (application as SoniqueApplication).graph.queue
         val queue = snapshot(player)
-        scope.launch(Dispatchers.IO) { store.save(queue) }
+        scope.launch(writes) { store.save(queue) }
     }
 
     private fun updateWidget(player: Player) {

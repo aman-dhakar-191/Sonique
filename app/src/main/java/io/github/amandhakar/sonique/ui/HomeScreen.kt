@@ -24,7 +24,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -44,7 +43,7 @@ import io.github.amandhakar.sonique.source.ShelfItem
 internal fun HomeScreen(vm: MainViewModel, onSettings: () -> Unit) {
     val state = vm.home
     val online by vm.online.collectAsState()
-    val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val scroll = rememberTitleScroll()
 
     Column(Modifier.fillMaxSize()) {
         ScreenTopBar("Sonique", scroll, titleColor = MaterialTheme.colorScheme.primary) {

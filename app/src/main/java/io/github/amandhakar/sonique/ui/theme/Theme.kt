@@ -1,5 +1,6 @@
 package io.github.amandhakar.sonique.ui.theme
 
+import android.content.res.AssetManager
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -12,6 +13,7 @@ import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.ExperimentalTextApi
@@ -22,7 +24,6 @@ import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import io.github.amandhakar.sonique.R
 
 // The shared design system (look "A, calm"): neutrals are the same in every app of the family and
 // only the accent is Sonique's own violet. Gold stays in the icon.
@@ -75,50 +76,45 @@ private fun palette(dark: Boolean): ColorScheme {
     )
 }
 
-// Outfit for titles, Manrope for everything else. Both ship in res/font as variable fonts (OFL, see licenses/fonts).
+// Outfit for titles, Manrope for everything else. Both ship in assets/fonts as variable fonts (OFL, see
+// licenses/fonts). They are loaded from assets on purpose: for font resources Compose applies the weight through
+// a shared Paint, which skips it when two fonts ask for the same weight in a row and leaves the text hairline thin.
 @OptIn(ExperimentalTextApi::class)
-private fun variable(res: Int, weight: Int) =
-    Font(res, FontWeight(weight), variationSettings = FontVariation.Settings(FontVariation.weight(weight)))
-
-private val Outfit = FontFamily(
-    variable(R.font.outfit, 500),
-    variable(R.font.outfit, 600),
-    variable(R.font.outfit, 700),
-)
-
-private val Manrope = FontFamily(
-    variable(R.font.manrope, 400),
-    variable(R.font.manrope, 500),
-    variable(R.font.manrope, 600),
-    variable(R.font.manrope, 700),
-)
+private fun variable(assets: AssetManager, name: String, weight: Int) =
+    Font(
+        "fonts/$name.ttf",
+        assets,
+        FontWeight(weight),
+        variationSettings = FontVariation.Settings(FontVariation.weight(weight)),
+    )
 
 private val Base = Typography()
 
 private fun TextStyle.styled(family: FontFamily, weight: Int, size: Int, line: Int) =
     copy(fontFamily = family, fontWeight = FontWeight(weight), fontSize = size.sp, lineHeight = line.sp)
 
-private fun TextStyle.title(weight: Int) = copy(fontFamily = Outfit, fontWeight = FontWeight(weight))
-
 // The design system's type scale. Nothing is smaller than 12 sp.
-val SoniqueTypography =
-    Typography(
-        displayLarge = Base.displayLarge.title(700),
-        displayMedium = Base.displayMedium.title(700),
-        displaySmall = Base.displaySmall.styled(Outfit, 700, 32, 40),
-        headlineLarge = Base.headlineLarge.title(700),
-        headlineMedium = Base.headlineMedium.styled(Outfit, 700, 32, 40),
-        headlineSmall = Base.headlineSmall.styled(Outfit, 700, 24, 32),
-        titleLarge = Base.titleLarge.styled(Outfit, 600, 20, 28),
-        titleMedium = Base.titleMedium.styled(Manrope, 700, 16, 24),
-        titleSmall = Base.titleSmall.styled(Manrope, 700, 14, 20),
-        bodyLarge = Base.bodyLarge.styled(Manrope, 400, 16, 24),
-        bodyMedium = Base.bodyMedium.styled(Manrope, 400, 14, 20),
-        bodySmall = Base.bodySmall.styled(Manrope, 400, 12, 16),
-        labelLarge = Base.labelLarge.styled(Manrope, 700, 14, 20),
-        labelMedium = Base.labelMedium.styled(Manrope, 600, 12, 16),
-        labelSmall = Base.labelSmall.styled(Manrope, 600, 12, 16),
+private fun typography(assets: AssetManager): Typography {
+    val outfit = FontFamily(listOf(500, 600, 700).map { variable(assets, "outfit", it) })
+    val manrope = FontFamily(listOf(400, 500, 600, 700).map { variable(assets, "manrope", it) })
+    return Typography(
+        displayLarge = Base.displayLarge.styled(outfit, 700, 57, 64),
+        displayMedium = Base.displayMedium.styled(outfit, 700, 45, 52),
+        displaySmall = Base.displaySmall.styled(outfit, 700, 32, 40),
+        headlineLarge = Base.headlineLarge.styled(outfit, 700, 32, 40),
+        headlineMedium = Base.headlineMedium.styled(outfit, 700, 32, 40),
+        headlineSmall = Base.headlineSmall.styled(outfit, 700, 24, 32),
+        titleLarge = Base.titleLarge.styled(outfit, 600, 20, 28),
+        titleMedium = Base.titleMedium.styled(manrope, 700, 16, 24),
+        titleSmall = Base.titleSmall.styled(manrope, 700, 14, 20),
+        bodyLarge = Base.bodyLarge.styled(manrope, 400, 16, 24),
+        bodyMedium = Base.bodyMedium.styled(manrope, 400, 14, 20),
+        bodySmall = Base.bodySmall.styled(manrope, 400, 12, 16),
+        labelLarge = Base.labelLarge.styled(manrope, 700, 14, 20),
+        labelMedium = Base.labelMedium.styled(manrope, 600, 12, 16),
+        labelSmall = Base.labelSmall.styled(manrope, 600, 12, 16),
     )
+}
 
 /** Corners: fields and thumbnails 12, cards and covers 16, sheets and dialogs 28. Buttons and chips are round. */
 val SoniqueShapes =
@@ -140,6 +136,8 @@ fun SoniqueTheme(
     dynamicColor: Boolean = false,
     content: @Composable () -> Unit,
 ) {
+    val assets = LocalContext.current.assets
+    val type = remember(assets) { typography(assets) }
     val colors =
         when {
             dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
@@ -148,5 +146,5 @@ fun SoniqueTheme(
             }
             else -> palette(darkTheme)
         }
-    MaterialTheme(colorScheme = colors, typography = SoniqueTypography, shapes = SoniqueShapes, content = content)
+    MaterialTheme(colorScheme = colors, typography = type, shapes = SoniqueShapes, content = content)
 }

@@ -34,6 +34,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -82,7 +83,10 @@ internal fun CollectionScreen(
     val tracks = state.page?.tracks.orEmpty()
     val list = rememberLazyListState()
     // The name moves into the bar once the header has scrolled away.
-    val titleInBar by remember { derivedStateOf { list.firstVisibleItemIndex > 0 } }
+    val pastTitle = with(LocalDensity.current) { 240.dp.toPx() }
+    val titleInBar by remember(pastTitle) {
+        derivedStateOf { list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > pastTitle }
+    }
 
     Column(Modifier.fillMaxSize()) {
         TopAppBar(

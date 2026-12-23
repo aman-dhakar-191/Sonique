@@ -111,35 +111,29 @@ internal fun SearchScreen(vm: MainViewModel, likedIds: Set<String>, currentId: S
                     itemsIndexed(Filter.entries) { _, f -> Chip(f.label, selected = filter == f) { filter = f } }
                 }
                 val all = filter == Filter.All
-                val artists = if (all) state.artists.take(3) else if (filter == Filter.Artists) state.artists else emptyList()
+                // "All" is the best artist, a few songs, then albums; each section's "More" shows the rest.
+                val artists = if (all) state.artists.take(1) else if (filter == Filter.Artists) state.artists else emptyList()
                 val albums = if (all) state.albums.take(3) else if (filter == Filter.Albums) state.albums else emptyList()
-                val songs = if (all || filter == Filter.Songs) state.songs else emptyList()
+                val songs = if (all) state.songs.take(5) else if (filter == Filter.Songs) state.songs else emptyList()
                 if (artists.isEmpty() && albums.isEmpty() && songs.isEmpty()) {
                     EmptyState(Symbols.Search, "No ${filter.label.lowercase()} for “$query”.", button = "Show all") { filter = Filter.All }
                 } else {
                     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
-                        if (artists.isNotEmpty()) {
+                        fun header(title: String, more: Filter) {
                             if (all) {
-                                item(key = "artists") {
-                                    SectionHeader("Artists") { TextButton(onClick = { filter = Filter.Artists }) { Text("More") } }
+                                item(key = title) {
+                                    SectionHeader(title) { TextButton(onClick = { filter = more }) { Text("More") } }
                                 }
                             }
+                        }
+                        if (artists.isNotEmpty()) {
+                            header("Artist", Filter.Artists)
                             itemsIndexed(artists, key = { i, a -> "a$i/${a.id}" }) { _, artist ->
                                 CollectionRow(artist, onClick = { vm.openCollection(artist) })
                             }
                         }
-                        if (albums.isNotEmpty()) {
-                            if (all) {
-                                item(key = "albums") {
-                                    SectionHeader("Albums") { TextButton(onClick = { filter = Filter.Albums }) { Text("More") } }
-                                }
-                            }
-                            itemsIndexed(albums, key = { i, a -> "b$i/${a.id}" }) { _, album ->
-                                CollectionRow(album, onClick = { vm.openCollection(album) })
-                            }
-                        }
                         if (songs.isNotEmpty()) {
-                            if (all) item(key = "songs") { SectionHeader("Songs") }
+                            header("Songs", Filter.Songs)
                             val keys = songs.listKeys()
                             itemsIndexed(songs, key = { i, _ -> keys[i] }) { _, track ->
                                 TrackRow(
@@ -149,6 +143,12 @@ internal fun SearchScreen(vm: MainViewModel, likedIds: Set<String>, currentId: S
                                     onClick = { vm.playWithRadio(track) },
                                     onToggleLike = { vm.toggleLike(track) },
                                 )
+                            }
+                        }
+                        if (albums.isNotEmpty()) {
+                            header("Albums", Filter.Albums)
+                            itemsIndexed(albums, key = { i, a -> "b$i/${a.id}" }) { _, album ->
+                                CollectionRow(album, onClick = { vm.openCollection(album) })
                             }
                         }
                     }

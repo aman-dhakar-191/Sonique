@@ -4,6 +4,7 @@ import android.app.PendingIntent
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.drawable.BitmapDrawable
+import android.os.SystemClock
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -67,9 +68,15 @@ class PlaybackService : MediaSessionService() {
             player.setMediaItems(saved.tracks.map { it.toMediaItem().withPlaybackUri() }, saved.index, saved.positionMs)
             player.repeatMode = saved.repeatMode
         }
-        player.addListener(SkipBrokenSongs(player) { item ->
-            graph.playbackFailures.tryEmit(PlaybackFailure(item.mediaId, item.mediaMetadata.title?.toString().orEmpty()))
-        })
+        val broken =
+            SkipBrokenSongs(player, online = { graph.network.online.value }) { item, noConnection ->
+                graph.playbackFailures.tryEmit(
+                    PlaybackFailure(item.mediaId, item.mediaMetadata.title?.toString().orEmpty(), noConnection),
+                )
+            }
+        player.addListener(broken)
+        // When the connection comes back, carry on with the song that was waiting for it.
+        scope.launch { graph.network.online.collect { if (it) broken.onConnectionBack() } }
         player.addListener(Remember(player))
 
         setMediaNotificationProvider(
@@ -201,25 +208,59 @@ class PlaybackService : MediaSessionService() {
         }
     }
 
-    /** When one song can't be played, say so, and move on to the next instead of stopping the queue. */
-    private class SkipBrokenSongs(private val player: ExoPlayer, private val onFailed: (MediaItem) -> Unit) : Player.Listener {
+    /**
+     * When one song can't be played, say so, and move on to the next instead of stopping the queue. Without a
+     * connection, stay on the song: skipping would only run through the queue.
+     */
+    private class SkipBrokenSongs(
+        private val player: ExoPlayer,
+        private val online: () -> Boolean,
+        private val onFailed: (MediaItem, noConnection: Boolean) -> Unit,
+    ) : Player.Listener {
         private var skipsInARow = 0
 
+        /** The song waiting for the connection, and when it started waiting. */
+        private var waitingFor: String? = null
+        private var waitingSince = 0L
+
         override fun onPlayerError(error: PlaybackException) {
-            player.currentMediaItem?.let(onFailed)
-            if (skipsInARow >= MAX_SKIPS || !player.hasNextMediaItem()) return
+            val item = player.currentMediaItem ?: return
+            val noConnection = !online() || SkipPolicy.isConnectionError(error)
+            onFailed(item, noConnection)
+            if (noConnection) {
+                waitingFor = item.mediaId
+                waitingSince = SystemClock.elapsedRealtime()
+                return
+            }
+            if (!SkipPolicy.shouldSkip(noConnection, skipsInARow, player.hasNextMediaItem())) return
             skipsInARow++
             player.seekToNextMediaItem()
             player.prepare()
             player.play()
         }
 
+        fun onConnectionBack() {
+            val id = waitingFor ?: return
+            waitingFor = null
+            // Only if nothing else happened since, and not so late that music starting would be a surprise.
+            if (player.currentMediaItem?.mediaId == id &&
+                player.playbackState == Player.STATE_IDLE &&
+                player.playWhenReady &&
+                SystemClock.elapsedRealtime() - waitingSince < RESUME_WITHIN_MS
+            ) {
+                player.prepare()
+            }
+        }
+
         override fun onIsPlayingChanged(isPlaying: Boolean) {
-            if (isPlaying) skipsInARow = 0
+            if (isPlaying) {
+                skipsInARow = 0
+                waitingFor = null
+            }
         }
 
         private companion object {
-            const val MAX_SKIPS = 3
+            const val RESUME_WITHIN_MS = 5 * 60_000L
         }
     }
 

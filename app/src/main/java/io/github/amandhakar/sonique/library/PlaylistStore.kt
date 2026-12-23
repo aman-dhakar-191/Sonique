@@ -4,6 +4,7 @@ import android.content.Context
 import io.github.amandhakar.sonique.source.Track
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -26,16 +27,13 @@ data class Playlist(
 /** Playlists, newest first, kept in a small JSON file in the app's storage, like liked songs. */
 class PlaylistStore(context: Context) {
     private val file = File(context.filesDir, "playlists.json")
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val _playlists = MutableStateFlow<List<Playlist>>(emptyList())
-    val playlists: StateFlow<List<Playlist>> = _playlists.asStateFlow()
+    // One write at a time, in order, as for liked songs.
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
 
-    init {
-        scope.launch {
-            val loaded = load()
-            _playlists.update { current -> if (current.isEmpty()) loaded else current }
-        }
-    }
+    // Read before anything can change them: a playlist made while they were loading replaced the saved ones.
+    private val _playlists = MutableStateFlow(load())
+    val playlists: StateFlow<List<Playlist>> = _playlists.asStateFlow()
 
     fun get(id: String): Playlist? = _playlists.value.firstOrNull { it.id == id }
 

@@ -96,7 +96,12 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             graph.playbackFailures.collect { failure ->
                 val name = failure.title.ifBlank { "that song" }
-                val why = if (online.value) "Couldn't play “$name”." else "You're offline, so “$name” didn't play."
+                val why =
+                    when {
+                        !online.value -> "You're offline, so “$name” didn't play."
+                        failure.noConnection -> "No connection, so “$name” didn't play."
+                        else -> "Couldn't play “$name”."
+                    }
                 notify(Notice(why, "Try again", failed = true) { player.retry(failure.mediaId) })
             }
         }

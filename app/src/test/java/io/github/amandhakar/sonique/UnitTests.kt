@@ -1,11 +1,14 @@
 package io.github.amandhakar.sonique
 
 import io.github.amandhakar.sonique.playback.ChunkPlanner
+import io.github.amandhakar.sonique.playback.SkipPolicy
 import io.github.amandhakar.sonique.source.Artwork
 import io.github.amandhakar.sonique.source.Track
 import io.github.amandhakar.sonique.source.formatDuration
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TrackTest {
@@ -55,5 +58,25 @@ class ChunkPlannerTest {
         assertEquals(1234L, ChunkPlanner.totalFromContentRange("bytes 0-99/1234"))
         assertNull(ChunkPlanner.totalFromContentRange("bytes 0-99/*"))
         assertNull(ChunkPlanner.totalFromContentRange(null))
+    }
+}
+
+class SkipPolicyTest {
+    @Test fun brokenSongIsSkipped() {
+        assertTrue(SkipPolicy.shouldSkip(noConnection = false, skipsInARow = 0, hasNext = true))
+    }
+
+    @Test fun offlineStaysOnTheChosenSong() {
+        assertFalse(SkipPolicy.shouldSkip(noConnection = true, skipsInARow = 0, hasNext = true))
+    }
+
+    @Test fun skippingStopsAfterAFewInARow() {
+        assertFalse(SkipPolicy.shouldSkip(noConnection = false, skipsInARow = SkipPolicy.MAX_SKIPS, hasNext = true))
+    }
+
+    @Test fun findsAConnectionErrorAmongTheCauses() {
+        val wrapped = java.io.IOException("Couldn't load", RuntimeException(java.net.UnknownHostException("music.youtube.com")))
+        assertTrue(SkipPolicy.isConnectionError(wrapped))
+        assertFalse(SkipPolicy.isConnectionError(java.io.IOException("This track is unavailable.")))
     }
 }

@@ -25,7 +25,7 @@ class SoniqueApplication : Application() {
     }
 }
 
-data class PlaybackFailure(val mediaId: String, val title: String)
+data class PlaybackFailure(val mediaId: String, val title: String, val noConnection: Boolean)
 
 /** The app's long-lived objects. Add new music sources to [sources]. */
 class AppGraph(context: Context) {

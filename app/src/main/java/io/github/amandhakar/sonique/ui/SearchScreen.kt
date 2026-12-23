@@ -32,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 
@@ -44,11 +45,13 @@ internal fun SearchScreen(vm: MainViewModel, likedIds: Set<String>, currentId: S
     val online by vm.online.collectAsState()
     val recent by vm.recentSearches.collectAsState()
     val focus = LocalFocusManager.current
+    val keyboard = LocalSoftwareKeyboardController.current
     val scroll = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     var filter by rememberSaveable { mutableStateOf(Filter.All) }
 
     fun run(text: String) {
         // Hide the keyboard so the results can be seen.
+        keyboard?.hide()
         focus.clearFocus()
         vm.search(text)
     }

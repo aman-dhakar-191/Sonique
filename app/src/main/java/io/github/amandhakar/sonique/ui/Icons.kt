@@ -33,6 +33,13 @@ internal object Symbols {
     val ArrowBack: ImageVector by lazy {
         symbol("ArrowBack", "m274-450 227 227q9 9 9 21t-9 21q-9 9-21 9t-21-9L181-459q-5-5-7-10t-2-11q0-6 2-11t7-10l278-278q9-9 21-9t21 9q9 9 9 21t-9 21L274-510h496q13 0 21.5 8.5T800-480q0 13-8.5 21.5T770-450H274Z", autoMirror = true)
     }
+    val ChevronRight: ImageVector by lazy {
+        symbol(
+            "ChevronRight",
+            "M530-481 344-667q-9-9-9-21t9-21q9-9 21-9t21 9l207 207q5 5 7 10t2 11q0 6-2 11t-7 10L385-251q-9 9-21 9t-21-9q-9-9-9-21t9-21l187-188Z",
+            autoMirror = true,
+        )
+    }
     val KeyboardArrowDown: ImageVector by lazy {
         symbol("KeyboardArrowDown", "M469-358q-5-2-10-7L261-563q-9-9-8.5-21.5T262-606q9-9 21.5-9t21.5 9l175 176 176-176q9-9 21-8.5t21 9.5q9 9 9 21.5t-9 21.5L501-365q-5 5-10 7t-11 2q-6 0-11-2Z")
     }

@@ -22,6 +22,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -38,16 +39,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
-import io.github.amandhakar.agenttools.AgentTools
+import io.github.amandhakar.agenttools.AgentAccess
 import io.github.amandhakar.sonique.BuildConfig
 import io.github.amandhakar.sonique.SoniqueApplication
 import io.github.amandhakar.sonique.agent.AgentPrefs
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun SettingsScreen(onBack: () -> Unit) {
+internal fun SettingsScreen(onBack: () -> Unit, onAgentAccess: () -> Unit) {
     val context = LocalContext.current
     val prefs = remember { AgentPrefs(context) }
     val appPrefs = remember { (context.applicationContext as SoniqueApplication).graph.prefs }
@@ -125,9 +128,17 @@ internal fun SettingsScreen(onBack: () -> Unit) {
                         }
                     }
                     HorizontalDivider()
-                    LinkRow("Agent apps and activity", "See which agent apps may use Sonique and what they did.") {
-                        AgentTools.openAccessSettings(context)
+                    var allowed by remember { mutableStateOf(0) }
+                    LifecycleResumeEffect(Unit) {
+                        allowed = AgentAccess.list(context).count { it.allowed }
+                        onPauseOrDispose { }
                     }
+                    LinkRow(
+                        "Agent apps and activity",
+                        "See which agent apps may use Sonique and what they did.",
+                        value = if (allowed == 0) "None" else "$allowed allowed",
+                        onClick = onAgentAccess,
+                    )
                 }
             }
             Group("About") {
@@ -142,12 +153,7 @@ internal fun SettingsScreen(onBack: () -> Unit) {
 
 @Composable
 private fun Group(title: String, content: @Composable () -> Unit) {
-    Text(
-        title,
-        style = MaterialTheme.typography.labelLarge,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(start = 16.dp, top = 24.dp, bottom = 8.dp),
-    )
+    GroupTitle(title, Modifier.padding(start = 16.dp, top = 24.dp, bottom = 8.dp))
     Surface(
         color = MaterialTheme.colorScheme.surface,
         shape = MaterialTheme.shapes.large,
@@ -170,10 +176,31 @@ private fun SwitchRow(title: String, detail: String, checked: Boolean, onChange:
     }
 }
 
+/** A short heading over a group. TalkBack can jump between them. */
 @Composable
-private fun LinkRow(title: String, detail: String, onClick: () -> Unit) {
-    Column(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).padding(16.dp)) {
-        Text(title, style = MaterialTheme.typography.titleMedium)
-        Text(detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+internal fun GroupTitle(title: String, modifier: Modifier = Modifier) {
+    Text(
+        title,
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.primary,
+        modifier = modifier.semantics { heading() },
+    )
+}
+
+/** A row that opens something: the current [value], if there is one, sits before the arrow. */
+@Composable
+private fun LinkRow(title: String, detail: String, value: String? = null, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).padding(16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            Text(detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (value != null) {
+            Text(value, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Icon(Symbols.ChevronRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

@@ -1,0 +1,74 @@
+Performing Streamed Install
+Success
+
+Performing Streamed Install
+Success
+
+
+TAP Library
+LIKED ['Library', 'Clips', 'New clip', 'Playlists', 'No playlists yet', 'New playlist', 'Liked songs', 'Play all', 'Test Song VBR', 'Liked', 'CI Tone · 1:15', 'Options for Test Song VBR', 'Only On YouTube', 'Liked', 'Somebody · 1:15', 'Options for Only On YouTube', 'Home', 'Search', 'Library']
+TAP Options for Test Song VBR
+MENU ON PHONE ['Close sheet', 'Drag handle', 'Test Song VBR', 'CI Tone', 'Remove from liked songs', 'Play next', 'Add to queue', 'Add to playlist', 'Make a clip', 'Uses the file on your phone']
+TAP Make a clip
+EDITOR FROM MENU ['Back', 'Test Song VBR', 'Whole song. Tap to move the clip.', 'Whole song · 1:15', 'Waveform. Drag the ends of the clip, or use the Start and End buttons.', '0:22.5', '0:30.0 clip', '0:52.5', '−', 'Start earlier', 'Start', '0:22.5', '+', 'Start later', '−', 'End earlier', 'End', '0:52.5', '+', 'End later', 'Fade in 2 s', 'Fade out 2 s', 'Play the clip', 'Save clip']
+TAP Back
+BACK FROM MENU EDITOR ['Library', 'Clips', 'New clip', 'Playlists', 'No playlists yet', 'New playlist', 'Liked songs', 'Play all', 'Test Song VBR', 'Liked', 'CI Tone · 1:15', 'Options for Test Song VBR', 'Only On YouTube', 'Liked', 'Somebody · 1:15', 'Options for Only On YouTube', 'Home', 'Search', 'Library']
+TAP Options for Only On YouTube
+MENU YOUTUBE ONLY ['Close sheet', 'Drag handle', 'Only On YouTube', 'Somebody', 'Remove from liked songs', 'Play next', 'Add to queue', 'Add to playlist', 'Make a clip', "YouTube Music songs can't be clipped"]
+TAP Make a clip
+AFTER TAPPING DISABLED ['Close sheet', 'Drag handle', 'Only On YouTube', 'Somebody', 'Remove from liked songs', 'Play next', 'Add to queue', 'Add to playlist', 'Make a clip', "YouTube Music songs can't be clipped"]
+TAP Library
+TAP New clip
+TAP Jamendo
+KEY FORM ['Back', 'Choose a song', 'On this phone', 'Jamendo', 'Add your Jamendo Client ID', "Make an account on Jamendo's developer site, create an app there, and paste its Client ID here. It stays on this phone.", 'Open the developer site', 'Client ID', 'Save']
+TAP Client ID
+TAP Save
+BAD KEY ['Back', 'Choose a song', 'On this phone', 'Jamendo', 'Search Jamendo', "Jamendo didn't accept that Client ID.", 'Change Client ID', 'Change Client ID']
+TAP Change Client ID
+TAP wrongkey
+TAP Save
+RESULTS ['Back', 'Choose a song', 'On this phone', 'Jamendo', 'Search Jamendo', 'Open Road', 'Ilo Marsh · 0:40', 'CC BY', 'Download', 'Locked Song', 'Ilo Marsh · 0:40', 'CC BY-ND · no edits allowed', 'Closed Door', 'Ilo Marsh · 0:40', 'CC BY-NC · download off', 'Change Client ID']
+TAP Download
+EDITOR FROM JAMENDO ['Back', 'Open Road', 'Whole song. Tap to move the clip.', 'Whole song · 0:40', 'Waveform. Drag the ends of the clip, or use the Start and End buttons.', '0:10.0', '0:30.0 clip', '0:40.0', '−', 'Start earlier', 'Start', '0:10.0', '+', 'Start later', '−', 'End earlier', 'End', '0:40.0', '+', 'End later', 'Fade in 2 s', 'Fade out 2 s', 'Play the clip', 'Save clip']
+TAP Save clip
+USE ['Back', 'Use this clip', 'Open Road (clip)', '30 s · faded', 'Play the clip', 'Ringtone', 'Notification sound', 'Alarm', 'Set as ringtone', 'Keep in Clips only']
+TAP Back
+TAP New clip
+TAP Jamendo
+RESULTS AGAIN ['Back', 'Choose a song', 'On this phone', 'Jamendo', 'Search Jamendo', 'Open Road', 'Ilo Marsh · 0:40', 'CC BY', 'Clip', 'Locked Song', 'Ilo Marsh · 0:40', 'CC BY-ND · no edits allowed', 'Closed Door', 'Ilo Marsh · 0:40', 'CC BY-NC · download off', 'Change Client ID']
+Row: 0 _display_name=test_song.mp3, relative_path=Music/, duration=75050, title=Test Song VBR
+Row: 1 _display_name=second.m4a, relative_path=Music/, duration=50021, title=Second Tone
+Row: 2 _display_name=Ilo Marsh - Open Road (jamendo 101).mp3, relative_path=Music/Sonique/, duration=40046, title=Open Road
+
+
+INSTRUMENT: 
+io.github.amandhakar.sonique.ClipToolsTest:.
+
+Time: 5.696
+
+OK (1 test)
+
+
+
+--------- beginning of main
+12-25 20:06:27.291  7104  7128 I CLIPTEST: search_jamendo {} -> {"content":[{"type":"text","text":"{\n  \"songs\": [\n    {\n      \"id\": \"101\",\n      \"title\": \"Open Road\",\n      \"artist\": \"Ilo Marsh\",\n      \"seconds\": 40,\n      \"licence\": \"CC BY\",\n      \"can_clip\": true,\n      \"page\": \"https:\\\/\\\/www.jamendo.com\\\/track\\\/101\"\n    },\n    {\n      \"id\": \"102\",\n      \"title\": \"Locked Song\",\n      \"artist\": \"Ilo Marsh\",\n      \"seconds\": 40,\n      \"licence\": \"CC BY-ND\",\n      \"can_clip\": false,\n      \"page\": \"https:\\\/\\\/www.jamendo.com\\\/track\\\/102\"\n    },\n    {\n      \"id\": \"103\",\n      \"title\": \"Closed Door\",\n      \"artist\": \"Ilo Marsh\",\n      \"seconds\": 40,\n      \"licence\": \"CC BY-NC\",\n      \"can_clip\": false,\n      \"page\": \"https:\\\/\\\/www.jamendo.com\\\/track\\\/103\"\n    }\n  ],\n  \"count\": 3\n}"}],"structuredContent":{"songs":[{"id":"101","title":"Open Road","artist":"Ilo Marsh","seconds":40,"licence":"CC BY","can_clip":true,"page":"https:\/\/www.jamendo.com\/track\/101"},{"id":"102","title":"Locked Song","artist":"Ilo Marsh","seconds":40,"licence":"CC BY-ND","can_clip":false,"page":"https:\/\/www.jamendo.com\/track\/102"},{"id":"103","title":"Closed Door","artist":"Ilo Marsh","seconds":40,"licence":"CC BY-NC","can_clip":false,"page":"https:\/\/www.jamendo.com\/track\/103"}],"count":3},"isError":false}
+12-25 20:06:27.308  7104  7128 I CLIPTEST: download_jamendo {"id":"101"} -> {"content":[{"type":"text","text":"{\n  \"song_id\": \"1000000022\",\n  \"title\": \"Open Road\",\n  \"artist\": \"Ilo Marsh\",\n  \"seconds\": 40,\n  \"licence\": \"CC BY\"\n}"}],"structuredContent":{"song_id":"1000000022","title":"Open Road","artist":"Ilo Marsh","seconds":40,"licence":"CC BY"},"isError":false}
+12-25 20:06:29.899  7104  7128 I CLIPTEST: make_clip {"song_id":"1000000022","start":"5","end":"15"} -> {"content":[{"type":"text","text":"{\n  \"id\": \"641e7da1\",\n  \"name\": \"Open Road (clip)\",\n  \"seconds\": 10,\n  \"fadeIn\": true,\n  \"fadeOut\": true,\n  \"setAs\": []\n}"}],"structuredContent":{"id":"641e7da1","name":"Open Road (clip)","seconds":10,"fadeIn":true,"fadeOut":true,"setAs":[]},"isError":false}
+12-25 20:06:29.910  7104  7128 I CLIPTEST: nd download -> {"content":[{"type":"text","text":"{\n  \"song_id\": \"1000000022\",\n  \"title\": \"Open Road\",\n  \"artist\": \"Ilo Marsh\",\n  \"seconds\": 40,\n  \"licence\": \"CC BY\"\n}"}],"structuredContent":{"song_id":"1000000022","title":"Open Road","artist":"Ilo Marsh","seconds":40,"licence":"CC BY"},"isError":false}
+12-25 20:06:29.918  7104  7128 I CLIPTEST: list_phone_songs {"query":"Second"} -> {"content":[{"type":"text","text":"{\n  \"total\": 1,\n  \"songs\": [\n    {\n      \"id\": \"1000000016\",\n      \"title\": \"Second Tone\",\n      \"artist\": \"CI Tone\",\n      \"seconds\": 50\n    }\n  ]\n}"}],"structuredContent":{"total":1,"songs":[{"id":"1000000016","title":"Second Tone","artist":"CI Tone","seconds":50}]},"isError":false}
+12-25 20:06:32.887  7104  7128 I CLIPTEST: make_clip {"song_id":"1000000016","start":"0:20","end":"32.5","name":"Agent clip"} -> {"content":[{"type":"text","text":"{\n  \"id\": \"bc1f39fe\",\n  \"name\": \"Agent clip\",\n  \"seconds\": 12.5,\n  \"fadeIn\": true,\n  \"fadeOut\": true,\n  \"setAs\": []\n}"}],"structuredContent":{"id":"bc1f39fe","name":"Agent clip","seconds":12.5,"fadeIn":true,"fadeOut":true,"setAs":[]},"isError":false}
+12-25 20:06:32.936  7104  7128 I CLIPTEST: set_clip_sound {"id":"bc1f39fe","use":"alarm"} -> {"content":[{"type":"text","text":"{\n  \"id\": \"bc1f39fe\",\n  \"name\": \"Agent clip\",\n  \"seconds\": 12.5,\n  \"fadeIn\": true,\n  \"fadeOut\": true,\n  \"setAs\": [\n    \"alarm\"\n  ]\n}"}],"structuredContent":{"id":"bc1f39fe","name":"Agent clip","seconds":12.5,"fadeIn":true,"fadeOut":true,"setAs":["alarm"]},"isError":false}
+12-25 20:06:32.942  7104  7128 I CLIPTEST: list_clips {} -> {"content":[{"type":"text","text":"{\n  \"clips\": [\n    {\n      \"id\": \"bc1f39fe\",\n      \"name\": \"Agent clip\",\n      \"seconds\": 12.5,\n      \"fadeIn\": true,\n      \"fadeOut\": true,\n      \"setAs\": [\n        \"alarm\"\n      ]\n    },\n    {\n      \"id\": \"641e7da1\",\n      \"name\": \"Open Road (clip)\",\n      \"seconds\": 10,\n      \"fadeIn\": true,\n      \"fadeOut\": true,\n      \"setAs\": []\n    },\n    {\n      \"id\": \"e321f55b\",\n      \"name\": \"Open Road (clip)\",\n      \"seconds\": 30,\n      \"fadeIn\": true,\n      \"fadeOut\": true,\n      \"setAs\": []\n    }\n  ]\n}"}],"structuredContent":{"clips":[{"id":"bc1f39fe","name":"Agent clip","seconds":12.5,"fadeIn":true,"fadeOut":true,"setAs":["alarm"]},{"id":"641e7da1","name":"Open Road (clip)","seconds":10,"fadeIn":true,"fadeOut":true,"setAs":[]},{"id":"e321f55b","name":"Open Road (clip)","seconds":30,"fadeIn":true,"fadeOut":true,"setAs":[]}]},"isError":false}
+alarm setting: content://0@media/external_primary/audio/media/1000000024
+
+CRASHES: 0
+12-25 20:05:14.414  1692  6357 I MediaProvider: Open with lower FS for /storage/emulated/0/Music/Sonique/.pending-1798833914-Ilo Marsh - Open Road (jamendo 101).mp3. Uid: 10192
+12-25 20:05:14.435  1692  6357 D MediaProvider: Moving /storage/emulated/0/Music/Sonique/.pending-1798833914-Ilo Marsh - Open Road (jamendo 101).mp3 to /storage/emulated/0/Music/Sonique/Ilo Marsh - Open Road (jamendo 101).mp3
+12-25 20:05:14.495  1692  6357 I MediaProvider: Open with lower FS for /storage/emulated/0/Music/Sonique/Ilo Marsh - Open Road (jamendo 101).mp3. Uid: 10192
+12-25 20:05:14.507  1692  6357 I MediaProvider: Open with lower FS for /storage/emulated/0/Music/Sonique/Ilo Marsh - Open Road (jamendo 101).mp3. Uid: 10192
+12-25 20:05:39.049  1692  6357 I MediaProvider: Open with lower FS for /storage/emulated/0/Music/Sonique/Ilo Marsh - Open Road (jamendo 101).mp3. Uid: 10192
+12-25 20:06:26.899  7104  7104 I AndroidJUnitRunner: newApplication io.github.amandhakar.sonique.SoniqueApplication
+12-25 20:06:27.378  1692  1730 I MediaProvider: Open with lower FS for /storage/emulated/0/Music/Sonique/Ilo Marsh - Open Road (jamendo 101).mp3. Uid: 10192
+12-25 20:06:32.901  1692  1730 I MediaProvider: Open with lower FS for /storage/emulated/0/Alarms/Sonique/.pending-1798833992-Agent clip.m4a. Uid: 10192
+12-25 20:06:32.906  1692  6357 D MediaProvider: Moving /storage/emulated/0/Alarms/Sonique/.pending-1798833992-Agent clip.m4a to /storage/emulated/0/Alarms/Sonique/Agent clip.m4a
+12-25 20:06:32.929  1692  6357 I MediaProvider: Open with lower FS for /storage/emulated/0/Alarms/Sonique/Agent clip.m4a. Uid: 10192

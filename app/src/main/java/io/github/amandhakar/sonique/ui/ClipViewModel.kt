@@ -10,15 +10,19 @@ import androidx.lifecycle.viewModelScope
 import io.github.amandhakar.sonique.SoniqueApplication
 import io.github.amandhakar.sonique.clips.Clip
 import io.github.amandhakar.sonique.clips.ClipMath
+import io.github.amandhakar.sonique.clips.JamendoException
+import io.github.amandhakar.sonique.clips.JamendoTrack
 import io.github.amandhakar.sonique.clips.PhoneSong
 import io.github.amandhakar.sonique.clips.PhoneSongs
 import io.github.amandhakar.sonique.clips.PreviewPlayer
 import io.github.amandhakar.sonique.clips.Ringtones
 import io.github.amandhakar.sonique.clips.SoundUse
 import io.github.amandhakar.sonique.clips.Waveform
+import io.github.amandhakar.sonique.source.Track
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
@@ -47,6 +51,19 @@ internal data class EditorState(
     val saving: Boolean = false,
 )
 
+internal enum class PickSource { PHONE, JAMENDO }
+
+internal data class JamendoUiState(
+    val loading: Boolean = false,
+    val tracks: List<JamendoTrack> = emptyList(),
+    /** Ids already on the phone. */
+    val saved: Set<String> = emptySet(),
+    val downloading: String? = null,
+    val error: String? = null,
+    /** Jamendo didn't accept the Client ID. */
+    val badKey: Boolean = false,
+)
+
 internal data class ClipMessage(val text: String, val failed: Boolean = false)
 
 internal class ClipViewModel(app: Application) : AndroidViewModel(app) {
@@ -62,6 +79,18 @@ internal class ClipViewModel(app: Application) : AndroidViewModel(app) {
     var editor by mutableStateOf<EditorState?>(null)
         private set
 
+    var source by mutableStateOf(PickSource.PHONE)
+        private set
+    val jamendoKey = graph.prefs.jamendoClientId
+    var jamendoQuery by mutableStateOf("")
+        private set
+    var jamendo by mutableStateOf(JamendoUiState())
+        private set
+    private var searchJob: Job? = null
+    private var downloadJob: Job? = null
+    /** False when the editor was opened from a song's menu, so Back leaves the clip screens. */
+    private var editingFromPicker = true
+
     private val _messages = MutableSharedFlow<ClipMessage>(extraBufferCapacity = 4, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     val messages: SharedFlow<ClipMessage> = _messages.asSharedFlow()
 
@@ -76,8 +105,21 @@ internal class ClipViewModel(app: Application) : AndroidViewModel(app) {
 
     fun newClip() {
         query = ""
+        source = PickSource.PHONE
         step = ClipStep.Pick
         loadSongs()
+    }
+
+    /** The phone's own copy of [track], if there is one and Sonique may see the phone's songs. */
+    suspend fun fileFor(track: Track): PhoneSong? {
+        if (!PhoneSongs.allowed(getApplication())) return null
+        return try {
+            PhoneSongs.list(getApplication()).firstOrNull { ClipMath.sameSong(track.title, track.artist, it.title, it.artist) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        }
     }
 
     fun loadSongs() {
@@ -98,7 +140,69 @@ internal class ClipViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun edit(song: PhoneSong) {
+    fun choose(from: PickSource) {
+        source = from
+        if (from == PickSource.JAMENDO && jamendo.tracks.isEmpty() && !jamendo.loading) search()
+    }
+
+    fun saveJamendoKey(key: String) {
+        graph.prefs.setJamendoClientId(key)
+        jamendo = JamendoUiState()
+        if (key.isNotBlank()) search()
+    }
+
+    fun searchFor(text: String) {
+        jamendoQuery = text
+        search(afterMs = 500)
+    }
+
+    fun search(afterMs: Long = 0) {
+        if (jamendoKey.value.isEmpty()) return
+        searchJob?.cancel()
+        searchJob =
+            viewModelScope.launch {
+                delay(afterMs)
+                jamendo = jamendo.copy(loading = true, error = null, badKey = false)
+                jamendo =
+                    try {
+                        val tracks = graph.jamendo.search(jamendoQuery)
+                        val saved = tracks.filter { it.canClip && graph.jamendo.saved(it) != null }.map { it.id }.toSet()
+                        jamendo.copy(loading = false, tracks = tracks, saved = saved)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: JamendoException) {
+                        val why = if (e.badKey) "Jamendo didn't accept that Client ID." else "Jamendo didn't answer. Try again."
+                        jamendo.copy(loading = false, tracks = emptyList(), error = why, badKey = e.badKey)
+                    } catch (e: Exception) {
+                        jamendo.copy(loading = false, tracks = emptyList(), error = "Couldn't reach Jamendo. Check your connection.")
+                    }
+            }
+    }
+
+    /** Downloads the song if it isn't on the phone yet, then opens it in the editor. */
+    fun take(track: JamendoTrack) {
+        if (jamendo.downloading != null) return
+        jamendo = jamendo.copy(downloading = track.id)
+        downloadJob =
+            viewModelScope.launch {
+                try {
+                    val song = graph.jamendo.download(track)
+                    jamendo = jamendo.copy(saved = jamendo.saved + track.id)
+                    // Still on the list: the user may have left while it downloaded.
+                    if (step == ClipStep.Pick) edit(song)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    say("Couldn't download that song.", failed = true)
+                } finally {
+                    jamendo = jamendo.copy(downloading = null)
+                }
+            }
+    }
+
+    fun edit(song: PhoneSong, fromPicker: Boolean = true) {
+        preview.stop()
+        editingFromPicker = fromPicker
         val (start, end) = ClipMath.initialSelection(song.durationMs)
         val (from, to) = ClipMath.viewWindow(start, end, song.durationMs)
         editor = EditorState(song, start, end, from, to)
@@ -232,6 +336,7 @@ internal class ClipViewModel(app: Application) : AndroidViewModel(app) {
         saveJob?.cancel()
         when (step) {
             ClipStep.Edit -> {
+                if (!editingFromPicker) return close()
                 peaksJob?.cancel()
                 editor = null
                 step = ClipStep.Pick
@@ -245,6 +350,7 @@ internal class ClipViewModel(app: Application) : AndroidViewModel(app) {
         preview.stop()
         peaksJob?.cancel()
         saveJob?.cancel()
+        searchJob?.cancel()
         editor = null
         step = null
     }

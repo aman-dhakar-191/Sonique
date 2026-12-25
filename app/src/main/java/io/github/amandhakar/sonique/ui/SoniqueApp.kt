@@ -44,6 +44,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
@@ -58,6 +59,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import io.github.amandhakar.sonique.clips.PhoneSong
 import io.github.amandhakar.sonique.source.CollectionPage
 import io.github.amandhakar.sonique.source.LOCAL_PLAYLISTS
 import io.github.amandhakar.sonique.ui.theme.Motion
@@ -344,6 +346,7 @@ internal fun SoniqueApp(openPlayerRequested: Boolean, onPlayerOpened: () -> Unit
         }
 
         songMenu?.let { menu ->
+            val file by produceState<PhoneSong?>(null, menu.track.id) { value = clipVm.fileFor(menu.track) }
             SongSheet(
                 menu = menu,
                 liked = menu.track.id in likedIds,
@@ -366,7 +369,12 @@ internal fun SoniqueApp(openPlayerRequested: Boolean, onPlayerOpened: () -> Unit
                             settingsOpen = false
                             vm.openAlbum(it)
                         },
+                        makeClip = {
+                            playerOpen = false
+                            clipVm.edit(it, fromPicker = false)
+                        },
                     ),
+                file = file,
                 onDismiss = { songMenu = null },
             )
         }

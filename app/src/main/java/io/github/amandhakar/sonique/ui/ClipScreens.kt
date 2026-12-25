@@ -36,6 +36,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -147,6 +148,18 @@ internal fun SoundTile(modifier: Modifier = Modifier) {
 
 @Composable
 private fun PickScreen(vm: ClipViewModel) {
+    Column(Modifier.fillMaxSize()) {
+        ClipBar("Choose a song", vm::back)
+        Row(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(vm.source == PickSource.PHONE, { vm.choose(PickSource.PHONE) }, { Text("On this phone") })
+            FilterChip(vm.source == PickSource.JAMENDO, { vm.choose(PickSource.JAMENDO) }, { Text("Jamendo") })
+        }
+        if (vm.source == PickSource.PHONE) PhonePane(vm) else JamendoPane(vm)
+    }
+}
+
+@Composable
+private fun PhonePane(vm: ClipViewModel) {
     val context = LocalContext.current
     var allowed by remember { mutableStateOf(PhoneSongs.allowed(context)) }
     var asked by rememberSaveable { mutableStateOf(false) }
@@ -167,7 +180,6 @@ private fun PickScreen(vm: ClipViewModel) {
     }
 
     Column(Modifier.fillMaxSize()) {
-        ClipBar("Choose a song", vm::back)
         val songs = vm.songs
         when {
             !allowed && !asked ->
@@ -226,6 +238,133 @@ private fun SongList(vm: ClipViewModel, songs: List<PhoneSong>) {
                 }
             }
         }
+    }
+}
+
+// ------------------------------------------------------------------------------------------ Jamendo
+
+@Composable
+private fun JamendoPane(vm: ClipViewModel) {
+    val key by vm.jamendoKey.collectAsState()
+    var changing by rememberSaveable { mutableStateOf(false) }
+    if (!Ringtones.supported) {
+        EmptyState(Symbols.CloudOff, "Downloading needs Android 10 or newer.")
+        return
+    }
+    if (key.isEmpty() || changing) {
+        KeyForm(
+            current = key,
+            onSave = {
+                changing = false
+                vm.saveJamendoKey(it)
+            },
+        )
+        return
+    }
+    val state = vm.jamendo
+    val context = LocalContext.current
+    OutlinedTextField(
+        value = vm.jamendoQuery,
+        onValueChange = vm::searchFor,
+        placeholder = { Text("Search Jamendo") },
+        singleLine = true,
+        shape = RoundedCornerShape(12.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+    )
+    LazyColumn(Modifier.fillMaxSize().imePadding().navigationBarsPadding()) {
+        if (state.loading) {
+            item { Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() } }
+        }
+        state.error?.let { error ->
+            item {
+                EmptyState(Symbols.CloudOff, error, button = if (state.badKey) "Change Client ID" else "Try again") {
+                    if (state.badKey) changing = true else vm.search()
+                }
+            }
+        }
+        if (!state.loading && state.error == null && state.tracks.isEmpty()) {
+            item { EmptyState(Symbols.MusicNote, "Nothing found.") }
+        }
+        items(state.tracks, key = { it.id }) { track ->
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 68.dp).padding(start = 16.dp, end = 12.dp, top = 8.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                // Jamendo asks apps to credit the artist and link back to the song's page.
+                Column(
+                    Modifier.weight(1f).clickable(enabled = track.pageUrl.startsWith("https://"), onClickLabel = "Open on Jamendo") {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(track.pageUrl)))
+                    },
+                ) {
+                    Text(track.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "${track.artist} · ${formatDuration(track.durationMs)}",
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        listOfNotNull(
+                            track.licence,
+                            when {
+                                !track.canDownload -> "download off"
+                                !track.editable -> "no edits allowed"
+                                else -> null
+                            },
+                        ).joinToString(" · "),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                when {
+                    state.downloading == track.id -> CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+                    track.canClip ->
+                        FilledTonalButton(onClick = { vm.take(track) }, enabled = state.downloading == null) {
+                            Text(if (track.id in state.saved) "Clip" else "Download")
+                        }
+                }
+            }
+        }
+        // A refused ID already has its own button above.
+        if (!state.badKey) {
+            item {
+                TextButton(onClick = { changing = true }, modifier = Modifier.padding(8.dp)) { Text("Change Client ID") }
+            }
+        }
+    }
+}
+
+/** Jamendo only answers apps that send a Client ID, so the user brings their own. */
+@Composable
+private fun KeyForm(current: String, onSave: (String) -> Unit) {
+    val context = LocalContext.current
+    var text by rememberSaveable { mutableStateOf(current) }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).imePadding().navigationBarsPadding().padding(16.dp)) {
+        Text("Add your Jamendo Client ID", style = MaterialTheme.typography.titleMedium)
+        Text(
+            "Make an account on Jamendo's developer site, create an app there, and paste its Client ID here. " +
+                "It stays on this phone.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 4.dp),
+        )
+        TextButton(onClick = {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://devportal.jamendo.com")))
+        }) { Text("Open the developer site") }
+        OutlinedTextField(
+            value = text,
+            onValueChange = { text = it },
+            label = { Text("Client ID") },
+            singleLine = true,
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Button(
+            onClick = { onSave(text) },
+            enabled = text.isNotBlank(),
+            modifier = Modifier.fillMaxWidth().padding(top = 16.dp).heightIn(min = 48.dp),
+        ) { Text("Save") }
     }
 }
 

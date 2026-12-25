@@ -104,7 +104,7 @@ internal fun SettingsScreen(onBack: () -> Unit) {
                 SwitchRow(
                     "Let AI agents use Sonique",
                     "Agent apps like Agent Bridge can search, play, pause and skip, see what's playing, " +
-                        "change your liked songs, make and change playlists, see the songs on your phone and cut clips from them. " +
+                        "change your liked songs, make and change playlists, see the songs on your phone, download from Jamendo and cut clips. " +
                         "Setting a clip as your ringtone asks you first. Each agent app needs your OK once.",
                     agents,
                     ::setAgents,

@@ -2,6 +2,7 @@ package io.github.amandhakar.sonique
 
 import io.github.amandhakar.sonique.clips.ClipMath
 import io.github.amandhakar.sonique.clips.JamendoLicence
+import io.github.amandhakar.sonique.clips.JamendoText
 import io.github.amandhakar.sonique.playback.ChunkPlanner
 import io.github.amandhakar.sonique.playback.SkipPolicy
 import io.github.amandhakar.sonique.source.Artwork
@@ -140,6 +141,14 @@ class JamendoLicenceTest {
         assertFalse(JamendoLicence.allowsEdits("https://creativecommons.org/licenses/by-nd/4.0/"))
         assertTrue(JamendoLicence.allowsEdits("https://creativecommons.org/publicdomain/zero/1.0/"))
         assertFalse(JamendoLicence.allowsEdits(""))
+    }
+}
+
+class JamendoTextTest {
+    @Test fun unescapesNames() {
+        assertEquals("Bessonn&sa", JamendoText.unescape("Bessonn&amp;sa"))
+        assertEquals("Don't \"Stop\"", JamendoText.unescape("Don&#39;t &quot;Stop&#x22;"))
+        assertEquals("A & B &nope; &#99999999;", JamendoText.unescape("A & B &nope; &#99999999;"))
     }
 }
 

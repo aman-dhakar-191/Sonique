@@ -34,6 +34,33 @@ data class JamendoTrack(
 
     /** A clip is an edit, so both the artist and the licence have to allow it. */
     val canClip: Boolean get() = canDownload && editable
+
+    /** Why it can't be downloaded and clipped, or null when it can. */
+    val whyNot: String?
+        get() =
+            when {
+                !canDownload -> "The artist doesn't allow downloads"
+                !editable -> "The licence ($licence) doesn't allow edits"
+                else -> null
+            }
+}
+
+/** Jamendo sends some names HTML-escaped, like "Bessonn&amp;sa". */
+object JamendoText {
+    private val entity = Regex("&(#x[0-9a-fA-F]+|#[0-9]+|amp|lt|gt|quot|apos);")
+    private val named = mapOf("amp" to "&", "lt" to "<", "gt" to ">", "quot" to "\"", "apos" to "'")
+
+    fun unescape(text: String): String =
+        entity.replace(text) { match ->
+            val name = match.groupValues[1]
+            val code =
+                when {
+                    name.startsWith("#x") -> name.drop(2).toIntOrNull(16)
+                    name.startsWith("#") -> name.drop(1).toIntOrNull()
+                    else -> null
+                }
+            code?.takeIf(Character::isValidCodePoint)?.let { String(Character.toChars(it)) } ?: named[name] ?: match.value
+        }
 }
 
 object JamendoLicence {
@@ -94,8 +121,8 @@ class Jamendo(private val context: Context, private val http: OkHttpClient, priv
             val download = o.optString("audiodownload").replaceFirst("http://", "https://")
             JamendoTrack(
                 id = o.getString("id"),
-                title = o.optString("name").ifBlank { "Untitled" },
-                artist = o.optString("artist_name").ifBlank { "Unknown artist" },
+                title = JamendoText.unescape(o.optString("name")).ifBlank { "Untitled" },
+                artist = JamendoText.unescape(o.optString("artist_name")).ifBlank { "Unknown artist" },
                 durationMs = o.optLong("duration") * 1000,
                 licenceUrl = o.optString("license_ccurl"),
                 pageUrl = o.optString("shareurl"),

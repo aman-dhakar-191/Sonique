@@ -8,4 +8,7 @@
     <color name="widget_on_surface_variant">#FF4B4E5C</color>
     <color name="widget_accent">#FF5B3FD9</color>
     <color name="widget_on_accent">#FFFFFFFF</color>
+    <!-- The Agent Tools SDK's Agent access screen, in Sonique's violet. -->
+    <color name="agent_tools_accent">#FF5B3FD9</color>
+    <color name="agent_tools_on_accent">#FFFFFFFF</color>
 </resources>

@@ -97,7 +97,7 @@ dependencies {
     implementation("io.coil-kt:coil-compose:2.7.0")
 
     // AI agents (Settings > AI agents, off by default)
-    implementation("aman-dhakar-191:agent-tools-sdk:0.15.0@aar")
+    implementation("aman-dhakar-191:agent-tools-sdk:0.17.0@aar")
     debugImplementation("androidx.compose.ui:ui-tooling")
 
     testImplementation("junit:junit:4.13.2")

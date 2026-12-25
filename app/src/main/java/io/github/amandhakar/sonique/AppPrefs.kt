@@ -29,6 +29,16 @@ class AppPrefs(context: Context) {
         p.edit().putString("recentSearches", list.joinToString("\n")).apply()
     }
 
+    private val _jamendoClientId = MutableStateFlow(p.getString("jamendoClientId", "").orEmpty())
+
+    /** The user's own Jamendo Client ID; empty until they paste one. */
+    val jamendoClientId: StateFlow<String> = _jamendoClientId.asStateFlow()
+
+    fun setJamendoClientId(id: String) {
+        _jamendoClientId.value = id.trim()
+        p.edit().putString("jamendoClientId", id.trim()).apply()
+    }
+
     private companion object {
         const val MAX_SEARCHES = 8
     }

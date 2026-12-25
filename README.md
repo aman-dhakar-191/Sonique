@@ -5,7 +5,9 @@ A personal Android music player. Version 1 plays YouTube Music: search, play, a 
 controls, a mini player and a liked-songs list. There is no Google sign-in.
 
 **Clips** (Library > New clip): cut a part out of an audio file on the phone, fade its ends, and set it as the
-ringtone, notification sound or alarm (Android 10 or newer). YouTube Music songs can't be clipped.
+ringtone, notification sound or alarm (Android 10 or newer). Songs can also be downloaded from Jamendo, where the
+artist and licence allow it, after pasting your own Jamendo Client ID into the app. YouTube Music songs can't be
+clipped.
 
 ## How it is put together
 

@@ -50,13 +50,14 @@ class SoniqueAgentTools : AgentToolService() {
             "album, use search_albums then play_album (or get_album to see its songs). Deleting a playlist is only " +
             "done in the app. To make a clip, pick a file with list_phone_songs, then make_clip with start and end " +
             "times; YouTube Music songs can't be clipped. set_clip_sound makes a clip the ringtone, notification " +
-            "sound or alarm, and the user confirms it on the phone."
+            "sound or alarm, and the user confirms it on the phone. For freely licensed songs that aren't on the phone, " +
+            "use search_jamendo then download_jamendo, and make_clip with the song_id it returns."
 
     override fun tools(): List<AgentTool> =
         listOf(
             searchSongs, playSong, pauseResume, skip, nowPlaying, likeSong, listLiked, playLiked,
             listPlaylists, createPlaylist, addToPlaylist, removeFromPlaylist, playPlaylist, searchAlbums, getAlbum, playAlbum,
-            listPhoneSongs, listClips, makeClip, setClipSound,
+            listPhoneSongs, listClips, makeClip, setClipSound, searchJamendo, downloadJamendo,
         )
 
     // ------------------------------------------------------------------------------------------ Helpers
@@ -677,6 +678,50 @@ class SoniqueAgentTools : AgentToolService() {
             }
             Ringtones.set(this, graph.clips, clip, use)
             ToolResult.json(clipJson(clip(args)))
+        }
+
+    private val searchJamendo =
+        AgentTool(
+            name = "search_jamendo",
+            title = "Search Jamendo",
+            description = "Searches Jamendo for Creative Commons songs. can_clip says whether the artist and licence allow " +
+                "downloading and cutting it. Credit the artist and Jamendo when naming a song.",
+            inputSchema =
+                schema {
+                    string("query", "What to search for; empty gives this month's popular songs")
+                    integer("limit", "Most songs to return (default 10)", min = 1, max = 50)
+                },
+        ) { args ->
+            val tracks = graph.jamendo.search(args.optString("query"), args.optInt("limit", 10).coerceIn(1, 50))
+            val songs =
+                JSONArray().apply {
+                    tracks.forEach {
+                        put(
+                            JSONObject().put("id", it.id).put("title", it.title).put("artist", it.artist)
+                                .put("seconds", it.durationMs / 1000).put("licence", it.licence).put("can_clip", it.canClip)
+                                .put("page", it.pageUrl),
+                        )
+                    }
+                }
+            ToolResult.json(JSONObject().put("songs", songs).put("count", tracks.size))
+        }
+
+    private val downloadJamendo =
+        AgentTool(
+            name = "download_jamendo",
+            title = "Download from Jamendo",
+            description = "Saves a Jamendo song (id from search_jamendo) to Music/Sonique on the phone and returns its " +
+                "song_id for make_clip.",
+            readOnly = false,
+            inputSchema = schema { string("id", "Jamendo song id from search_jamendo", required = true) },
+        ) { args ->
+            val id = args.optString("id").trim()
+            val track = graph.jamendo.track(id) ?: throw IllegalArgumentException("No Jamendo song with id \"$id\"")
+            val song = graph.jamendo.download(track)
+            ToolResult.json(
+                JSONObject().put("song_id", song.id.toString()).put("title", song.title).put("artist", song.artist)
+                    .put("seconds", song.durationMs / 1000).put("licence", track.licence),
+            )
         }
 
     private companion object {

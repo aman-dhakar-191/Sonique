@@ -44,6 +44,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import io.github.amandhakar.sonique.clips.PhoneSong
 import io.github.amandhakar.sonique.library.Playlist
 import io.github.amandhakar.sonique.source.Track
 import kotlinx.coroutines.launch
@@ -57,6 +58,7 @@ internal class SongSheetActions(
     val removeFromPlaylist: (String, Track) -> Unit,
     val goToArtist: (Track) -> Unit,
     val goToAlbum: (Track) -> Unit,
+    val makeClip: (PhoneSong) -> Unit,
 )
 
 /** Everything you can do with a song, in one sheet within thumb reach. */
@@ -67,6 +69,8 @@ internal fun SongSheet(
     liked: Boolean,
     playlists: List<Playlist>,
     actions: SongSheetActions,
+    /** The same song as a file on the phone; only that can be clipped. */
+    file: PhoneSong?,
     onDismiss: () -> Unit,
 ) {
     val track = menu.track
@@ -140,6 +144,16 @@ internal fun SongSheet(
                 item { SheetItem(Symbols.PlaylistPlay, "Play next") { close { actions.playNext(track) } } }
                 item { SheetItem(Symbols.AddToQueue, "Add to queue") { close { actions.addToQueue(track) } } }
                 item { SheetItem(Symbols.PlaylistAdd, "Add to playlist") { picking = true } }
+                item {
+                    SheetItem(
+                        Symbols.MusicNote,
+                        "Make a clip",
+                        enabled = file != null,
+                        note = if (file != null) "Uses the file on your phone" else "YouTube Music songs can't be clipped",
+                    ) {
+                        file?.let { close { actions.makeClip(it) } }
+                    }
+                }
                 menu.playlistId?.let { playlistId ->
                     item {
                         SheetItem(Symbols.PlaylistRemove, "Remove from this playlist") {
@@ -159,7 +173,7 @@ internal fun SongSheet(
 }
 
 @Composable
-private fun SheetItem(icon: ImageVector, label: String, enabled: Boolean = true, onClick: () -> Unit) {
+private fun SheetItem(icon: ImageVector, label: String, enabled: Boolean = true, note: String? = null, onClick: () -> Unit) {
     val color = MaterialTheme.colorScheme.onSurface.let { if (enabled) it else it.copy(alpha = 0.38f) }
     Row(
         Modifier
@@ -170,7 +184,10 @@ private fun SheetItem(icon: ImageVector, label: String, enabled: Boolean = true,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(icon, contentDescription = null, tint = color)
-        Text(label, Modifier.padding(start = 16.dp), color = color, style = MaterialTheme.typography.bodyLarge)
+        Column(Modifier.padding(start = 16.dp)) {
+            Text(label, color = color, style = MaterialTheme.typography.bodyLarge)
+            note?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall) }
+        }
     }
 }
 

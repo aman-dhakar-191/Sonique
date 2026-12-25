@@ -23,6 +23,8 @@ jobs:
             -ac 2 -c:a libmp3lame -q:a 4 -metadata title="Test Song VBR" -metadata artist="CI Tone" seed/test_song.mp3
           ffmpeg -loglevel error -f lavfi -i "sine=frequency=520:duration=50:sample_rate=48000" \
             -c:a aac -metadata title="Second Tone" -metadata artist="CI Tone" seed/second.m4a
+          ffmpeg -loglevel error -f lavfi -i "sine=frequency=440:duration=40" -c:a libmp3lame -q:a 6 \
+            -metadata title="Open Road" -metadata artist="Ilo Marsh" seed/fake.mp3
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules

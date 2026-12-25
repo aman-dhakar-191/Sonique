@@ -18,6 +18,7 @@ class ClipToolsTest {
     @Test fun agentCutsAClipAndSetsIt() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         AgentPrefs(context).enabled = true
+        (context.applicationContext as SoniqueApplication).graph.prefs.setJamendoClientId("testkey")
         AgentToolClient(context).use { client ->
             val me = ToolProvider(context.packageName, "io.github.amandhakar.sonique.agent.SoniqueAgentTools", "Sonique", null)
             suspend fun call(name: String, args: JSONObject = JSONObject()): JSONObject {
@@ -26,6 +27,12 @@ class ClipToolsTest {
                 assertFalse("$name failed: $result", result.optBoolean("isError"))
                 return result.getJSONObject("structuredContent")
             }
+            val found = call("search_jamendo").getJSONArray("songs")
+            assertTrue(found.length() == 3)
+            val saved = call("download_jamendo", JSONObject().put("id", "101"))
+            call("make_clip", JSONObject().put("song_id", saved.getString("song_id")).put("start", "5").put("end", "15"))
+            val refused = client.callTool(me, "download_jamendo", JSONObject().put("id", "102"))
+            Log.i("CLIPTEST", "nd download -> $refused")
             val songs = call("list_phone_songs", JSONObject().put("query", "Second")).getJSONArray("songs")
             assertTrue("no songs", songs.length() > 0)
             val clip =

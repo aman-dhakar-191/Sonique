@@ -59,6 +59,18 @@ object ClipMath {
         return minutes * 60_000 + Math.round(seconds * 1000)
     }
 
+    private fun plain(text: String) =
+        text.lowercase().replace(Regex("""\([^)]*\)|\[[^\]]*]"""), " ").replace(Regex("""[^\p{L}\p{M}\p{N}]+"""), " ").trim()
+
+    /** Whether a file on the phone is the song [title] by [artist]: same title, and one artist name inside the other. */
+    fun sameSong(title: String, artist: String, fileTitle: String, fileArtist: String): Boolean {
+        val wanted = plain(title)
+        val first = plain(artist.split(",", "&").first())
+        val other = plain(fileArtist.split(",", "&").first())
+        return wanted.isNotEmpty() && wanted == plain(fileTitle) && first.isNotEmpty() && other.isNotEmpty() &&
+            " $first " in " ${plain(fileArtist)} " && " $other " in " ${plain(artist)} "
+    }
+
     /** A name that is safe to use for a file. */
     fun cleanName(name: String): String =
         name.replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), " ").replace(Regex("\\s+"), " ").trim().take(60).trim()

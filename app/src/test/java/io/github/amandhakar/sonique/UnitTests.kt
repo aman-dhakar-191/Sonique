@@ -1,6 +1,7 @@
 package io.github.amandhakar.sonique
 
 import io.github.amandhakar.sonique.clips.ClipMath
+import io.github.amandhakar.sonique.clips.JamendoLicence
 import io.github.amandhakar.sonique.playback.ChunkPlanner
 import io.github.amandhakar.sonique.playback.SkipPolicy
 import io.github.amandhakar.sonique.source.Artwork
@@ -128,5 +129,26 @@ class ClipMathTest {
 
     @Test fun namesAreSafeForFiles() {
         assertEquals("AC DC live (clip)", ClipMath.cleanName("AC/DC: live (clip)"))
+    }
+}
+
+class JamendoLicenceTest {
+    @Test fun readsTheLicence() {
+        assertEquals("CC BY-NC-SA", JamendoLicence.label("http://creativecommons.org/licenses/by-nc-sa/3.0/"))
+        assertTrue(JamendoLicence.allowsEdits("http://creativecommons.org/licenses/by-nc-sa/3.0/"))
+        assertFalse(JamendoLicence.allowsEdits("http://creativecommons.org/licenses/by-nc-nd/3.0/"))
+        assertFalse(JamendoLicence.allowsEdits("https://creativecommons.org/licenses/by-nd/4.0/"))
+        assertTrue(JamendoLicence.allowsEdits("https://creativecommons.org/publicdomain/zero/1.0/"))
+        assertFalse(JamendoLicence.allowsEdits(""))
+    }
+}
+
+class SameSongTest {
+    @Test fun matchesTitleAndArtist() {
+        assertTrue(ClipMath.sameSong("Kesariya (From \"Brahmastra\")", "Arijit Singh, Pritam", "Kesariya", "Arijit Singh"))
+        assertTrue(ClipMath.sameSong("Like JENNIE", "JENNIE", "like jennie", "Jennie"))
+        assertFalse(ClipMath.sameSong("Kesariya", "Arijit Singh", "Kesariya", "Unknown artist"))
+        assertFalse(ClipMath.sameSong("Ruby", "JENNIE", "Ruby", "Kaiser Chiefs"))
+        assertFalse(ClipMath.sameSong("Intro", "Al", "Intro", "Alan Walker"))
     }
 }

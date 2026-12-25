@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import io.github.amandhakar.sonique.clips.ClipMaker
 import io.github.amandhakar.sonique.clips.ClipStore
+import io.github.amandhakar.sonique.clips.Jamendo
 import io.github.amandhakar.sonique.library.LibraryStore
 import io.github.amandhakar.sonique.library.PlaylistStore
 import io.github.amandhakar.sonique.playback.QueueStore
@@ -48,6 +49,7 @@ class AppGraph(context: Context) {
     val dataSourceFactory = SoniqueDataSource.Factory(context, sources, okHttp)
     val queue = QueueStore(context)
     val prefs = AppPrefs(context)
+    val jamendo = Jamendo(context, okHttp, prefs)
     val network = NetworkStatus(context)
 
     /** Songs the player couldn't play, for the message the app shows. */

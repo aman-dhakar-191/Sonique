@@ -685,7 +685,9 @@ class SoniqueAgentTools : AgentToolService() {
             name = "search_jamendo",
             title = "Search Jamendo",
             description = "Searches Jamendo for Creative Commons songs. can_clip says whether the artist and licence allow " +
-                "downloading and cutting it. Credit the artist and Jamendo when naming a song.",
+                "downloading and cutting it, and why_not says why when they don't. A song with a song_id is already on " +
+                "the phone, so use it in make_clip; otherwise download_jamendo first. Credit the artist and Jamendo " +
+                "when naming a song.",
             inputSchema =
                 schema {
                     string("query", "What to search for; empty gives this month's popular songs")
@@ -696,11 +698,13 @@ class SoniqueAgentTools : AgentToolService() {
             val songs =
                 JSONArray().apply {
                     tracks.forEach {
-                        put(
+                        val song =
                             JSONObject().put("id", it.id).put("title", it.title).put("artist", it.artist)
                                 .put("seconds", it.durationMs / 1000).put("licence", it.licence).put("can_clip", it.canClip)
-                                .put("page", it.pageUrl),
-                        )
+                                .put("page", it.pageUrl)
+                        it.whyNot?.let { why -> song.put("why_not", why) }
+                        if (it.canClip) graph.jamendo.saved(it)?.let { file -> song.put("song_id", file.id.toString()) }
+                        put(song)
                     }
                 }
             ToolResult.json(JSONObject().put("songs", songs).put("count", tracks.size))
@@ -711,7 +715,7 @@ class SoniqueAgentTools : AgentToolService() {
             name = "download_jamendo",
             title = "Download from Jamendo",
             description = "Saves a Jamendo song (id from search_jamendo) to Music/Sonique on the phone and returns its " +
-                "song_id for make_clip.",
+                "song_id for make_clip. A song already there isn't downloaded again.",
             readOnly = false,
             inputSchema = schema { string("id", "Jamendo song id from search_jamendo", required = true) },
         ) { args ->

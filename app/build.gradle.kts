@@ -81,6 +81,8 @@ dependencies {
     // Player: ExoPlayer in a MediaSessionService, with notification and lock-screen controls.
     implementation("androidx.media3:media3-exoplayer:1.8.0")
     implementation("androidx.media3:media3-session:1.8.0")
+    // Cutting and fading clips.
+    implementation("androidx.media3:media3-transformer:1.8.0")
     implementation("com.google.guava:guava:33.3.1-android")
 
     implementation(platform("androidx.compose:compose-bom:2025.02.00"))

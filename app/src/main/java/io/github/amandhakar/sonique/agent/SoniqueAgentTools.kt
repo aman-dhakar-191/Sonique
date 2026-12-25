@@ -5,6 +5,12 @@ import io.github.amandhakar.agenttools.AgentToolService
 import io.github.amandhakar.agenttools.ToolResult
 import io.github.amandhakar.agenttools.schema
 import io.github.amandhakar.sonique.SoniqueApplication
+import io.github.amandhakar.sonique.clips.Clip
+import io.github.amandhakar.sonique.clips.ClipMath
+import io.github.amandhakar.sonique.clips.PhoneSong
+import io.github.amandhakar.sonique.clips.PhoneSongs
+import io.github.amandhakar.sonique.clips.Ringtones
+import io.github.amandhakar.sonique.clips.SoundUse
 import io.github.amandhakar.sonique.playback.PlayerConnection
 import io.github.amandhakar.sonique.library.Playlist
 import io.github.amandhakar.sonique.source.CollectionPage
@@ -27,8 +33,8 @@ import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Sonique's tools for AI agents (Agent Tools SDK). Off until the user turns on Settings > AI agents, and each agent
- * app must be allowed once from a notification. Nothing here can't be undone: the worst a tool does is change what's
- * playing or the liked list, so no tool asks on the phone.
+ * app must be allowed once from a notification. Most tools only change what's playing, the liked list or Sonique's
+ * own clips, so they don't ask on the phone. set_clip_sound changes the phone's sounds, so it asks every time.
  */
 class SoniqueAgentTools : AgentToolService() {
     private val graph get() = (application as SoniqueApplication).graph
@@ -42,12 +48,15 @@ class SoniqueAgentTools : AgentToolService() {
             "mode next or end to add it to the current queue instead. Ask the user in chat before changing their liked songs " +
             "unless they asked for it. Playlists are kept on the phone; name them by id or exact name. To play an " +
             "album, use search_albums then play_album (or get_album to see its songs). Deleting a playlist is only " +
-            "done in the app."
+            "done in the app. To make a clip, pick a file with list_phone_songs, then make_clip with start and end " +
+            "times; YouTube Music songs can't be clipped. set_clip_sound makes a clip the ringtone, notification " +
+            "sound or alarm, and the user confirms it on the phone."
 
     override fun tools(): List<AgentTool> =
         listOf(
             searchSongs, playSong, pauseResume, skip, nowPlaying, likeSong, listLiked, playLiked,
             listPlaylists, createPlaylist, addToPlaylist, removeFromPlaylist, playPlaylist, searchAlbums, getAlbum, playAlbum,
+            listPhoneSongs, listClips, makeClip, setClipSound,
         )
 
     // ------------------------------------------------------------------------------------------ Helpers
@@ -541,6 +550,133 @@ class SoniqueAgentTools : AgentToolService() {
             require(page.tracks.isNotEmpty()) { "\"${page.ref.title}\" has no playable songs" }
             val result = start(if (args.optBoolean("shuffle", false)) page.tracks.shuffled() else page.tracks, 0)
             result
+        }
+
+    // ------------------------------------------------------------------------------------------ Clips
+
+    private fun clipJson(c: Clip): JSONObject =
+        JSONObject()
+            .put("id", c.id)
+            .put("name", c.name)
+            .put("seconds", c.lengthMs / 1000.0)
+            .put("fadeIn", c.fadeIn)
+            .put("fadeOut", c.fadeOut)
+            .put(
+                "setAs",
+                JSONArray().apply {
+                    SoundUse.entries.filter { Ringtones.isCurrent(this@SoniqueAgentTools, c, it) }.forEach { put(it.name.lowercase()) }
+                },
+            )
+
+    private suspend fun phoneSongs(): List<PhoneSong> {
+        require(PhoneSongs.allowed(this)) {
+            "Sonique can't see the songs on the phone yet. Ask the user to open Sonique > Library > New clip and allow audio access."
+        }
+        return PhoneSongs.list(this)
+    }
+
+    private fun clip(args: JSONObject): Clip {
+        val id = args.optString("id").trim()
+        return graph.clips.get(id) ?: throw IllegalArgumentException("No clip with id \"$id\". Use list_clips.")
+    }
+
+    private fun use(args: JSONObject): SoundUse {
+        val key = args.optString("use").trim().lowercase().ifEmpty { "ringtone" }
+        return SoundUse.entries.firstOrNull { it.name.lowercase() == key }
+            ?: throw IllegalArgumentException("use must be ringtone, notification or alarm")
+    }
+
+    private val listPhoneSongs =
+        AgentTool(
+            name = "list_phone_songs",
+            title = "Songs on this phone",
+            description = "Audio files on the phone that can be cut into clips, newest first. These are not YouTube Music songs.",
+            inputSchema =
+                schema {
+                    string("query", "Only titles or artists containing this")
+                    integer("limit", "Most songs to return (default 30)", min = 1, max = 200)
+                    integer("offset", "Skip this many, for the next page", min = 0)
+                },
+        ) { args ->
+            val query = args.optString("query").trim()
+            val all = phoneSongs().filter { query.isEmpty() || it.title.contains(query, true) || it.artist.contains(query, true) }
+            val page = all.drop(args.optInt("offset", 0).coerceAtLeast(0)).take(args.optInt("limit", 30).coerceIn(1, 200))
+            val songs =
+                JSONArray().apply {
+                    page.forEach {
+                        put(
+                            JSONObject().put("id", it.id.toString()).put("title", it.title).put("artist", it.artist)
+                                .put("seconds", it.durationMs / 1000),
+                        )
+                    }
+                }
+            ToolResult.json(JSONObject().put("total", all.size).put("songs", songs))
+        }
+
+    private val listClips =
+        AgentTool(
+            name = "list_clips",
+            title = "List clips",
+            description = "The clips saved in Sonique, newest first, and what each is set as.",
+        ) { _ -> ToolResult.json(JSONObject().put("clips", JSONArray().apply { graph.clips.clips.value.forEach { put(clipJson(it)) } })) }
+
+    private val makeClip =
+        AgentTool(
+            name = "make_clip",
+            title = "Make a clip",
+            description = "Cuts a part of a song on the phone and saves it as a clip in Sonique. Does not change any phone sound.",
+            readOnly = false,
+            inputSchema =
+                schema {
+                    string("song_id", "Id from list_phone_songs", required = true)
+                    string("start", "Where the clip starts, in seconds or m:ss, like 42.5 or 1:12", required = true)
+                    string("end", "Where it ends, in the same form; at least 3 seconds after start", required = true)
+                    boolean("fade_in", "Fade in over 2 seconds (default true)")
+                    boolean("fade_out", "Fade out over 2 seconds (default true)")
+                    string("name", "The clip's name (default: the song's title and \"(clip)\")")
+                },
+        ) { args ->
+            val songId = args.optString("song_id").trim()
+            val song =
+                phoneSongs().firstOrNull { it.id.toString() == songId }
+                    ?: throw IllegalArgumentException("No song with id \"$songId\". Use list_phone_songs.")
+            val start = ClipMath.parseTime(args.optString("start")) ?: throw IllegalArgumentException("start isn't a time")
+            val end = ClipMath.parseTime(args.optString("end")) ?: throw IllegalArgumentException("end isn't a time")
+            require(start < song.durationMs) { "start is past the end of the song" }
+            val clip =
+                graph.clipMaker.make(
+                    song.uri,
+                    args.optString("name").trim().ifEmpty { "${song.title} (clip)" },
+                    start,
+                    minOf(end, song.durationMs),
+                    args.optBoolean("fade_in", true),
+                    args.optBoolean("fade_out", true),
+                )
+            ToolResult.json(clipJson(clip))
+        }
+
+    private val setClipSound =
+        AgentTool(
+            name = "set_clip_sound",
+            title = "Set clip as sound",
+            description = "Makes a saved clip the phone's ringtone, notification sound or alarm. The user confirms it on the phone.",
+            readOnly = false,
+            confirm = { args -> "Set \"${clip(args).name}\" as your ${use(args).label}?" },
+            inputSchema =
+                schema {
+                    string("id", "Clip id from list_clips or make_clip", required = true)
+                    string("use", "ringtone (default), notification or alarm")
+                },
+        ) { args ->
+            val clip = clip(args)
+            val use = use(args)
+            require(Ringtones.supported) { "Setting sounds needs Android 10 or newer" }
+            require(Ringtones.allowed(this)) {
+                "Sonique isn't allowed to change system settings yet. Ask the user to open the clip in Sonique > Library " +
+                    "and tap Set once; Android then shows the switch."
+            }
+            Ringtones.set(this, graph.clips, clip, use)
+            ToolResult.json(clipJson(clip(args)))
         }
 
     private companion object {

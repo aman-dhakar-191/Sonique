@@ -138,6 +138,7 @@ jobs:
 
             - Signed universal APK for Android 8.0+
             - Plays YouTube Music through InnerTube; it can break when YouTube changes things.
+            - Cuts clips from songs on the phone and sets them as sounds.
             - SHA-256 checksum attached.
 
       - name: Refresh Private App Store index

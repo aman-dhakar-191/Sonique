@@ -326,8 +326,11 @@ private fun JamendoPane(vm: ClipViewModel) {
                 }
             }
         }
-        item {
-            TextButton(onClick = { changing = true }, modifier = Modifier.padding(8.dp)) { Text("Change Client ID") }
+        // A refused ID already has its own button above.
+        if (!state.badKey) {
+            item {
+                TextButton(onClick = { changing = true }, modifier = Modifier.padding(8.dp)) { Text("Change Client ID") }
+            }
         }
     }
 }

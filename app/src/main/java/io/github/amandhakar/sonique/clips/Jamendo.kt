@@ -62,7 +62,7 @@ class Jamendo(private val context: Context, private val http: OkHttpClient, priv
     suspend fun search(query: String, limit: Int = 30): List<JamendoTrack> =
         if (query.isBlank()) fetch("order" to "popularity_month", limit = limit) else fetch("search" to query.trim(), limit = limit)
 
-    suspend fun track(id: String): JamendoTrack? = fetch("id" to id, limit = 1).firstOrNull()
+    suspend fun track(id: String): JamendoTrack? = fetch("id" to id, limit = 1).firstOrNull { it.id == id }
 
     private suspend fun fetch(filter: Pair<String, String>, limit: Int): List<JamendoTrack> {
         val key = prefs.jamendoClientId.value

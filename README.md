@@ -4,6 +4,9 @@ A personal Android music player. Version 1 plays YouTube Music: search, play, a 
 "radio" songs after the one you pick, background playback with notification and lock-screen
 controls, a mini player and a liked-songs list. There is no Google sign-in.
 
+**Clips** (Library > New clip): cut a part out of an audio file on the phone, fade its ends, and set it as the
+ringtone, notification sound or alarm (Android 10 or newer). YouTube Music songs can't be clipped.
+
 ## How it is put together
 
 - **One player.** `PlaybackService` runs Media3 ExoPlayer inside a `MediaSessionService`, so

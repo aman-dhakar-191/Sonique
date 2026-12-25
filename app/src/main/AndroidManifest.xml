@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
@@ -7,6 +8,14 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Clips: read the songs on the phone, and (after the user's own switch) set the ringtone. -->
+    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
+    <uses-permission
+        android:name="android.permission.READ_EXTERNAL_STORAGE"
+        android:maxSdkVersion="32" />
+    <uses-permission
+        android:name="android.permission.WRITE_SETTINGS"
+        tools:ignore="ProtectedPermissions" />
 
     <application
         android:name=".SoniqueApplication"
@@ -68,7 +77,7 @@
             </intent-filter>
             <meta-data
                 android:name="io.github.amandhakar.agenttools.DESCRIPTION"
-                android:value="Search YouTube Music, play songs and liked songs, pause, skip, see what's playing, like songs" />
+                android:value="Search YouTube Music, play songs and liked songs, pause, skip, see what's playing, like songs, cut clips from songs on the phone and set them as sounds" />
         </service>
     </application>
 </manifest>

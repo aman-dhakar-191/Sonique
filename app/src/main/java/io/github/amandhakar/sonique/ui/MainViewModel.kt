@@ -111,6 +111,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         _notices.tryEmit(notice)
     }
 
+    /** A message from another part of the app, shown where this screen's own ones are. */
+    fun say(text: String, failed: Boolean = false) = notify(Notice(text, failed = failed))
+
     /** Plain words for a failed load: never a server code. */
     private fun failure(what: String) =
         if (online.value) "Couldn't load $what. Try again in a moment." else "Couldn't load $what. Check your connection."

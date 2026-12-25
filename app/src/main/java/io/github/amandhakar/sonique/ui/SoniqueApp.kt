@@ -83,6 +83,8 @@ private sealed class Screen(val key: String, val depth: Int) {
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 internal fun SoniqueApp(openPlayerRequested: Boolean, onPlayerOpened: () -> Unit, vm: MainViewModel = viewModel()) {
+    val clipVm: ClipViewModel = viewModel()
+    val clipsOpen = clipVm.step != null
     val playerState by vm.player.state.collectAsState()
     val liked by vm.liked.collectAsState()
     val likedIds = remember(liked) { liked.mapTo(HashSet()) { it.id } }
@@ -121,6 +123,10 @@ internal fun SoniqueApp(openPlayerRequested: Boolean, onPlayerOpened: () -> Unit
         }
     }
 
+    LaunchedEffect(Unit) {
+        clipVm.messages.collect { vm.say(it.text, it.failed) }
+    }
+
     val top: Screen =
         when {
             settingsOpen -> Screen.Settings
@@ -146,8 +152,8 @@ internal fun SoniqueApp(openPlayerRequested: Boolean, onPlayerOpened: () -> Unit
     }
 
     // Back from Search or Library goes to Home first.
-    BackHandler(enabled = !playerShown && top is Screen.Root && tab != Tab.Home) { tab = Tab.Home }
-    PredictiveBackHandler(enabled = !playerShown && top !is Screen.Root) { progress ->
+    BackHandler(enabled = !playerShown && !clipsOpen && top is Screen.Root && tab != Tab.Home) { tab = Tab.Home }
+    PredictiveBackHandler(enabled = !playerShown && !clipsOpen && top !is Screen.Root) { progress ->
         val key = top.key
         try {
             progress.collect {
@@ -176,7 +182,7 @@ internal fun SoniqueApp(openPlayerRequested: Boolean, onPlayerOpened: () -> Unit
                 val density = LocalDensity.current
 
                 // While Now Playing covers the app, TalkBack must not reach what is behind it.
-                Row(Modifier.fillMaxSize().then(if (playerShown) Modifier.clearAndSetSemantics {} else Modifier)) {
+                Row(Modifier.fillMaxSize().then(if (playerShown || clipsOpen) Modifier.clearAndSetSemantics {} else Modifier)) {
                     if (wide) {
                         NavigationRail(containerColor = MaterialTheme.colorScheme.surface) {
                             Tab.entries.forEach { t ->
@@ -268,6 +274,7 @@ internal fun SoniqueApp(openPlayerRequested: Boolean, onPlayerOpened: () -> Unit
                                                 Tab.Library ->
                                                     LibraryScreen(
                                                         vm = vm,
+                                                        clipVm = clipVm,
                                                         playlists = playlists,
                                                         liked = liked,
                                                         currentId = current?.id,
@@ -279,6 +286,14 @@ internal fun SoniqueApp(openPlayerRequested: Boolean, onPlayerOpened: () -> Unit
                             }
                         }
                     }
+                }
+
+                AnimatedVisibility(
+                    visible = clipsOpen,
+                    enter = slideInVertically(Motion.slow()) { it / 3 } + fadeIn(tween(Motion.MEDIUM)),
+                    exit = slideOutVertically(tween(Motion.MEDIUM, easing = Motion.Exit)) { it / 3 } + fadeOut(tween(Motion.MEDIUM)),
+                ) {
+                    ClipFlow(clipVm)
                 }
 
                 AnimatedVisibility(
@@ -322,7 +337,7 @@ internal fun SoniqueApp(openPlayerRequested: Boolean, onPlayerOpened: () -> Unit
                     Modifier
                         .align(Alignment.BottomCenter)
                         .then(
-                            if (playerShown) Modifier.navigationBarsPadding() else Modifier.padding(bottom = with(density) { bottomBar }),
+                            if (playerShown || clipsOpen) Modifier.navigationBarsPadding() else Modifier.padding(bottom = with(density) { bottomBar }),
                         ),
                 )
             }

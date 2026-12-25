@@ -1,0 +1,41 @@
+package io.github.amandhakar.sonique
+
+import android.util.Log
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import io.github.amandhakar.agenttools.AgentToolClient
+import io.github.amandhakar.sonique.agent.AgentPrefs
+import kotlinx.coroutines.runBlocking
+import org.json.JSONObject
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class ClipToolsTest {
+    @Test fun agentCutsAClipAndSetsIt() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        AgentPrefs(context).enabled = true
+        AgentToolClient(context).use { client ->
+            val me = client.discover().first { it.packageName == context.packageName }
+            suspend fun call(name: String, args: JSONObject = JSONObject()): JSONObject {
+                val result = client.callTool(me, name, args)
+                Log.i("CLIPTEST", "$name $args -> $result")
+                assertFalse("$name failed: $result", result.optBoolean("isError"))
+                return result.getJSONObject("structuredContent")
+            }
+            val songs = call("list_phone_songs", JSONObject().put("query", "Second")).getJSONArray("songs")
+            assertTrue("no songs", songs.length() > 0)
+            val clip =
+                call(
+                    "make_clip",
+                    JSONObject().put("song_id", songs.getJSONObject(0).getString("id")).put("start", "0:20").put("end", "32.5")
+                        .put("name", "Agent clip"),
+                )
+            call("set_clip_sound", JSONObject().put("id", clip.getString("id")).put("use", "alarm"))
+            val listed = call("list_clips").getJSONArray("clips")
+            assertTrue(listed.getJSONObject(0).getJSONArray("setAs").toString().contains("alarm"))
+        }
+    }
+}

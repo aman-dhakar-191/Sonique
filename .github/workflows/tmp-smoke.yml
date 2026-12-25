@@ -7,14 +7,22 @@ permissions:
 jobs:
   smoke:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with: {distribution: temurin, java-version: "21"}
       - uses: gradle/actions/setup-gradle@v4
         with: {gradle-version: "9.9.3"}
-      - run: gradle :app:assembleDebug
+      - run: gradle :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Test songs
+        run: |
+          which ffmpeg || { sudo apt-get update && sudo apt-get install -y ffmpeg; }
+          mkdir -p seed
+          ffmpeg -loglevel error -f lavfi -i "aevalsrc=sin(2*PI*330*t)*(0.15+0.7*between(t\,20\,45)*abs(sin(PI*0.3*t))):d=75:s=44100" \
+            -ac 2 -c:a libmp3lame -q:a 4 -metadata title="Test Song VBR" -metadata artist="CI Tone" seed/test_song.mp3
+          ffmpeg -loglevel error -f lavfi -i "sine=frequency=520:duration=50:sample_rate=48000" \
+            -c:a aac -metadata title="Second Tone" -metadata artist="CI Tone" seed/second.m4a
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules

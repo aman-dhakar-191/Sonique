@@ -2,6 +2,8 @@ package io.github.amandhakar.sonique
 
 import android.app.Application
 import android.content.Context
+import io.github.amandhakar.sonique.clips.ClipMaker
+import io.github.amandhakar.sonique.clips.ClipStore
 import io.github.amandhakar.sonique.library.LibraryStore
 import io.github.amandhakar.sonique.library.PlaylistStore
 import io.github.amandhakar.sonique.playback.QueueStore
@@ -41,6 +43,8 @@ class AppGraph(context: Context) {
     val sources = SourceRegistry(listOf(youtube))
     val library = LibraryStore(context)
     val playlists = PlaylistStore(context)
+    val clips = ClipStore(context)
+    val clipMaker = ClipMaker(context, clips)
     val dataSourceFactory = SoniqueDataSource.Factory(context, sources, okHttp)
     val queue = QueueStore(context)
     val prefs = AppPrefs(context)

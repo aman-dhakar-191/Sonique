@@ -1,5 +1,6 @@
 package io.github.amandhakar.sonique
 
+import io.github.amandhakar.sonique.clips.ClipMath
 import io.github.amandhakar.sonique.playback.ChunkPlanner
 import io.github.amandhakar.sonique.playback.SkipPolicy
 import io.github.amandhakar.sonique.source.Artwork
@@ -78,5 +79,54 @@ class SkipPolicyTest {
         val wrapped = java.io.IOException("Couldn't load", RuntimeException(java.net.UnknownHostException("music.youtube.com")))
         assertTrue(SkipPolicy.isConnectionError(wrapped))
         assertFalse(SkipPolicy.isConnectionError(java.io.IOException("This track is unavailable.")))
+    }
+}
+
+class ClipMathTest {
+    @Test fun startsThirtySecondsAWayIn() {
+        assertEquals(60_000L to 90_000L, ClipMath.initialSelection(200_000))
+        assertEquals(5_000L to 35_000L, ClipMath.initialSelection(35_000))
+        assertEquals(0L to 10_000L, ClipMath.initialSelection(10_000))
+    }
+
+    @Test fun handlesKeepThreeSecondsApart() {
+        assertEquals(7_000L, ClipMath.clampStart(9_000, 10_000))
+        assertEquals(0L, ClipMath.clampStart(-500, 10_000))
+        assertEquals(13_000L, ClipMath.clampEnd(1_000, 10_000, 60_000))
+        assertEquals(60_000L, ClipMath.clampEnd(99_000, 10_000, 60_000))
+    }
+
+    @Test fun movingKeepsTheLength() {
+        assertEquals(30_000L to 60_000L, ClipMath.move(0, 30_000, 45_000, 60_000))
+        assertEquals(0L to 30_000L, ClipMath.move(10_000, 40_000, -5_000, 60_000))
+    }
+
+    @Test fun viewStaysInsideTheSong() {
+        assertEquals(0L to 60_000L, ClipMath.viewWindow(0, 30_000, 200_000))
+        assertEquals(140_000L to 200_000L, ClipMath.viewWindow(170_000, 200_000, 200_000))
+        assertEquals(0L to 20_000L, ClipMath.viewWindow(2_000, 8_000, 20_000))
+    }
+
+    @Test fun fadesBothEnds() {
+        assertEquals(0f, ClipMath.fadeGain(0, 30_000, 2_000, 2_000), 0.001f)
+        assertEquals(0.5f, ClipMath.fadeGain(1_000, 30_000, 2_000, 2_000), 0.001f)
+        assertEquals(1f, ClipMath.fadeGain(15_000, 30_000, 2_000, 2_000), 0.001f)
+        assertEquals(0.5f, ClipMath.fadeGain(29_000, 30_000, 2_000, 2_000), 0.001f)
+        assertEquals(1f, ClipMath.fadeGain(0, 30_000, 0, 2_000), 0.001f)
+        // A short clip gives each fade half of itself.
+        assertEquals(1f, ClipMath.fadeGain(1_500, 3_000, 2_000, 2_000), 0.001f)
+    }
+
+    @Test fun timesReadBothWays() {
+        assertEquals("0:42.0", ClipMath.timeLabel(42_000))
+        assertEquals("1:12.3", ClipMath.timeLabel(72_345))
+        assertEquals(42_500L, ClipMath.parseTime("42.5"))
+        assertEquals(72_000L, ClipMath.parseTime("1:12"))
+        assertNull(ClipMath.parseTime("soon"))
+        assertNull(ClipMath.parseTime("-4"))
+    }
+
+    @Test fun namesAreSafeForFiles() {
+        assertEquals("AC DC live (clip)", ClipMath.cleanName("AC/DC: live (clip)"))
     }
 }

@@ -44,13 +44,14 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import io.github.amandhakar.agenttools.AgentAccess
+import io.github.amandhakar.agenttools.AgentTools
 import io.github.amandhakar.sonique.BuildConfig
 import io.github.amandhakar.sonique.SoniqueApplication
 import io.github.amandhakar.sonique.agent.AgentPrefs
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun SettingsScreen(onBack: () -> Unit, onAgentAccess: () -> Unit) {
+internal fun SettingsScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val prefs = remember { AgentPrefs(context) }
     val appPrefs = remember { (context.applicationContext as SoniqueApplication).graph.prefs }
@@ -137,7 +138,7 @@ internal fun SettingsScreen(onBack: () -> Unit, onAgentAccess: () -> Unit) {
                         "Agent apps and activity",
                         "See which agent apps may use Sonique and what they did.",
                         value = if (allowed == 0) "None" else "$allowed allowed",
-                        onClick = onAgentAccess,
+                        onClick = { AgentTools.openAccessSettings(context) },
                     )
                 }
             }

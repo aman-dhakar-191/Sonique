@@ -59,30 +59,35 @@ def seed():
     put("shared_prefs/sonique_agents.xml", "<?xml version='1.0' encoding='utf-8' standalone='yes' ?>\n<map>\n<boolean name=\"enabled\" value=\"true\" />\n</map>\n")
     calls = [("play_song", "The user asked for some music", '{"query":"jennie"}', "done", "", 1840, 2),
              ("now_playing", "Checking what is on", "{}", "done", "", 12, 40),
-             ("like_song", "The user said they love this one", "{}", "declined", "The user said no.", 5200, 300)]
+             ("like_song", "The user said they love this one", "{}", "declined on the phone", "The user said no.", 5200, 300)]
     put("files/agent_tools_activity.json", json.dumps([
         {"time": now - m * 60000, "agentPackage": "com.android.chrome", "agentLabel": "Chrome", "tool": t, "reason": r,
-         "arguments": a, "outcome": o, "message": msg, "durationMs": d} for t, r, a, o, msg, d, m in calls]))
+         "arguments": a, "outcome": o, "message": msg, "durationMs": d, "id": "call-" + t} for t, r, a, o, msg, d, m in calls]))
+    adb("shell", "run-as", PKG, "rm", "-rf", "no_backup/agent_tools_activity")
+    adb("shell", "run-as", PKG, "mkdir", "-p", "no_backup/agent_tools_activity/details")
+    put("no_backup/agent_tools_activity/details/call-play_song.json",
+        json.dumps({"sent": '{"query":"jennie"}', "reply": '{"playing":true,"title":"like JENNIE"}'}))
 
+def open_access():
+    tap("Settings"); tap("Agent apps and activity", wait=4)
 seed(); launch()
 tap("Settings"); shot("01-settings"); texts("SETTINGS")
 tap("Agent apps and activity", wait=4); shot("02-access"); texts("ACCESS")
-tap("Remove Test helper"); shot("03-removed"); texts("AFTER REMOVE")
-tap("Clear activity"); shot("04-cleared"); texts("AFTER CLEAR")
-tap("Remove Chrome"); shot("05-empty"); texts("EMPTY")
-tap("Back"); texts("BACK TO SETTINGS"); shot("06-settings-none")
-# dark, then the largest font
-seed()
-adb("shell", "cmd", "uimode", "night", "yes"); launch()
-tap("Settings"); shot("07-settings-dark"); tap("Agent apps and activity", wait=4); shot("08-access-dark")
-adb("shell", "settings", "put", "system", "font_scale", "2.0"); time.sleep(6); shot("09-access-big"); texts("BIG")
-adb("shell", "input", "swipe", "500", "1800", "500", "400", "400"); time.sleep(3); shot("10-access-big-scrolled")
-adb("shell", "input", "keyevent", "KEYCODE_BACK"); time.sleep(3); shot("11-settings-big-after-back"); texts("SYSTEM BACK")
-adb("shell", "settings", "put", "system", "font_scale", "1.0")
-adb("shell", "cmd", "uimode", "night", "no")
-# the SDK's screen as it was, for comparison (not exported, so it needs root on the emulator)
-adb("root"); time.sleep(8); seed()
-adb("shell", "am", "start", "-n", PKG + "/io.github.amandhakar.agenttools.AgentAccessActivity"); time.sleep(8); shot("00-before")
+tap("The user asked for some music"); shot("03-details"); texts("DETAILS")
+tap("Export", wait=8); shot("04-share"); texts("SHARE")
+print("CSV:", adb("shell", "run-as " + PKG + " sh -c 'cat cache/agent_tools_export/*.csv'"))
+adb("shell", "input", "keyevent", "KEYCODE_BACK"); time.sleep(4)
+tap("Remove Test helper"); shot("05-removed"); texts("AFTER REMOVE")
+tap("Clear"); shot("06-clear-dialog"); texts("DIALOG")
+tap("Clear activity"); shot("07-cleared"); texts("AFTER CLEAR")
+tap("Back"); shot("08-settings-after"); texts("BACK TO SETTINGS")
+adb("shell", "cmd", "uimode", "night", "yes")
+seed(); launch()
+tap("Settings"); shot("09-settings-dark"); tap("Agent apps and activity", wait=4); shot("10-access-dark"); texts("DARK")
+tap("The user asked for some music"); shot("11-details-dark")
+tap("Clear"); shot("12-clear-dialog-dark")
+tap("Cancel")
+adb("shell", "input", "keyevent", "KEYCODE_BACK"); time.sleep(3); shot("13-settings-after-back-dark"); texts("SYSTEM BACK")
 log = adb("logcat", "-d")
 open("out/logcat.txt", "w").write(log)
 ls = log.splitlines()

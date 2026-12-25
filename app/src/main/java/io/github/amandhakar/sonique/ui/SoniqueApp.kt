@@ -78,9 +78,6 @@ private sealed class Screen(val key: String, val depth: Int) {
         Screen("open:$index:${state.ref.sourceId}:${state.ref.id}", index + 1)
 
     data object Settings : Screen("settings", 100)
-
-    /** Which agent apps may use Sonique and what they did, opened from Settings. */
-    data object AgentAccess : Screen("agent-access", 101)
 }
 
 @OptIn(ExperimentalSharedTransitionApi::class)
@@ -93,12 +90,6 @@ internal fun SoniqueApp(openPlayerRequested: Boolean, onPlayerOpened: () -> Unit
     var tab by rememberSaveable { mutableStateOf(Tab.Home) }
     var playerOpen by rememberSaveable { mutableStateOf(false) }
     var settingsOpen by rememberSaveable { mutableStateOf(false) }
-    var agentAccessOpen by rememberSaveable { mutableStateOf(false) }
-
-    fun closeSettings() {
-        settingsOpen = false
-        agentAccessOpen = false
-    }
     var songMenu by remember { mutableStateOf<SongMenu?>(null) }
     var backProgress by remember { mutableFloatStateOf(0f) }
     var backKey by remember { mutableStateOf("") }
@@ -132,7 +123,6 @@ internal fun SoniqueApp(openPlayerRequested: Boolean, onPlayerOpened: () -> Unit
 
     val top: Screen =
         when {
-            agentAccessOpen -> Screen.AgentAccess
             settingsOpen -> Screen.Settings
             vm.collections.isNotEmpty() -> Screen.Open(vm.collections.lastIndex, vm.collections.last())
             else -> Screen.Root(tab)
@@ -149,7 +139,6 @@ internal fun SoniqueApp(openPlayerRequested: Boolean, onPlayerOpened: () -> Unit
 
     fun goBack() {
         when {
-            agentAccessOpen -> agentAccessOpen = false
             settingsOpen -> settingsOpen = false
             vm.collections.isNotEmpty() -> vm.closeCollection()
             else -> tab = Tab.Home
@@ -174,7 +163,7 @@ internal fun SoniqueApp(openPlayerRequested: Boolean, onPlayerOpened: () -> Unit
 
     fun select(t: Tab) {
         tab = t
-        closeSettings()
+        settingsOpen = false
         vm.closeAllCollections()
     }
 
@@ -270,11 +259,7 @@ internal fun SoniqueApp(openPlayerRequested: Boolean, onPlayerOpened: () -> Unit
                                 screens.SaveableStateProvider(screen.key) {
                                     when (screen) {
                                         Screen.Settings ->
-                                            SettingsScreen(
-                                                onBack = { settingsOpen = false },
-                                                onAgentAccess = { agentAccessOpen = true },
-                                            )
-                                        Screen.AgentAccess -> AgentAccessScreen(onBack = { agentAccessOpen = false })
+                                            SettingsScreen(onBack = { settingsOpen = false })
                                         is Screen.Open -> OpenScreen(screen, vm, playlists, likedIds, current?.id)
                                         is Screen.Root ->
                                             when (screen.tab) {
@@ -358,12 +343,12 @@ internal fun SoniqueApp(openPlayerRequested: Boolean, onPlayerOpened: () -> Unit
                         removeFromPlaylist = vm::removeFromPlaylist,
                         goToArtist = {
                             playerOpen = false
-                            closeSettings()
+                            settingsOpen = false
                             vm.openArtist(it)
                         },
                         goToAlbum = {
                             playerOpen = false
-                            closeSettings()
+                            settingsOpen = false
                             vm.openAlbum(it)
                         },
                     ),

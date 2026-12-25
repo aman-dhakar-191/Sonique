@@ -5,4 +5,6 @@
     <color name="widget_on_surface_variant">#FFA8ACBD</color>
     <color name="widget_accent">#FFBFA6FF</color>
     <color name="widget_on_accent">#FF0F1118</color>
+    <color name="agent_tools_accent">#FFBFA6FF</color>
+    <color name="agent_tools_on_accent">#FF0F1118</color>
 </resources>

@@ -4,6 +4,7 @@ import android.util.Log
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.amandhakar.agenttools.AgentToolClient
+import io.github.amandhakar.agenttools.ToolProvider
 import io.github.amandhakar.sonique.agent.AgentPrefs
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
@@ -18,7 +19,7 @@ class ClipToolsTest {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         AgentPrefs(context).enabled = true
         AgentToolClient(context).use { client ->
-            val me = client.discover().first { it.packageName == context.packageName }
+            val me = ToolProvider(context.packageName, "io.github.amandhakar.sonique.agent.SoniqueAgentTools", "Sonique", null)
             suspend fun call(name: String, args: JSONObject = JSONObject()): JSONObject {
                 val result = client.callTool(me, name, args)
                 Log.i("CLIPTEST", "$name $args -> $result")
